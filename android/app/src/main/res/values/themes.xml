@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TUNTAS" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/tuntas_primary</item>
+        <item name="colorPrimaryDark">@color/tuntas_primary_dark</item>
+        <item name="colorPrimaryVariant">@color/tuntas_primary_dark</item>
+        <item name="colorOnPrimary">@color/tuntas_surface</item>
+        <item name="colorSecondary">@color/tuntas_accent</item>
+        <item name="colorOnSecondary">@color/tuntas_surface</item>
+        <item name="android:colorBackground">@color/tuntas_background</item>
+        <item name="colorSurface">@color/tuntas_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/tuntas_primary</item>
+        <item name="android:navigationBarColor">@color/tuntas_primary</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

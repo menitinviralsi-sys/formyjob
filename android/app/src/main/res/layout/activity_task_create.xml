@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/tuntas_background"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/task_create_toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/tuntas_primary"
+            app:title="@string/task_create_title"
+            app:titleTextColor="@color/tuntas_surface"
+            app:navigationIcon="@android:drawable/ic_menu_close_clear_cancel" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/spacing_l">
+            <EditText android:id="@+id/task_create_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/task_title_label" />
+            <EditText android:id="@+id/task_create_description" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_m" android:hint="Deskripsi" android:minLines="3" />
+            <Spinner android:id="@+id/task_create_assignee" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_m" />
+            <Spinner android:id="@+id/task_create_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_m" />
+            <EditText android:id="@+id/task_create_due" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_m" android:hint="Jatuh tempo (ISO dengan zona waktu)" />
+            <EditText android:id="@+id/task_create_sequence" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_m" android:hint="Urutan (opsional)" android:inputType="number" />
+            <TextView android:id="@+id/task_create_error" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_m" android:textColor="@color/tuntas_error" android:visibility="gone" />
+            <com.google.android.material.progressindicator.CircularProgressIndicator android:id="@+id/task_create_progress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/task_create_save" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/spacing_l" android:text="@string/task_save" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

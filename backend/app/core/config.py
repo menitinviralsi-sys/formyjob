@@ -1,0 +1,115 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+        hide_input_in_errors=True,
+    )
+
+    app_name: str = Field(default="TUNTAS API", min_length=1)
+    app_env: Literal["development", "test", "staging", "production"] = "development"
+    app_host: str = "127.0.0.1"
+    app_port: int = Field(default=8000, ge=1, le=65535)
+    database_url: str = Field(repr=False)
+    database_echo: bool = False
+    database_pool_size: int = Field(default=5, ge=1)
+    database_max_overflow: int = Field(default=10, ge=0)
+    database_pool_timeout: int = Field(default=30, ge=1)
+    jwt_secret_key: str = Field(default="", repr=False)
+    jwt_issuer: str = "TUNTAS"
+    jwt_audience: str = "tuntas-api"
+    access_token_ttl_minutes: int = Field(default=15, ge=1, le=1440)
+    refresh_token_ttl_days: int = Field(default=30, ge=1, le=365)
+    login_max_attempts: int = Field(default=5, ge=1, le=100)
+    login_attempt_window_minutes: int = Field(default=15, ge=1, le=1440)
+    login_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    registration_otp_digits: int = Field(default=8, ge=6, le=10)
+    registration_otp_expiration_seconds: int = Field(default=300, ge=60, le=3600)
+    registration_otp_max_attempts: int = Field(default=5, ge=1, le=20)
+    registration_otp_resend_cooldown_seconds: int = Field(default=60, ge=10, le=3600)
+    invitation_expiration_seconds: int = Field(default=604800, ge=300, le=2592000)
+    otp_verifier_pepper: str = Field(default="", repr=False)
+    trusted_proxy_ips: str = Field(default="")
+    email_provider: Literal["smtp", "resend"] = "smtp"
+    email_from_address: str | None = None
+    resend_api_key: str | None = Field(default=None, repr=False)
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = Field(default=None, repr=False)
+    smtp_from_email: str | None = None
+    smtp_use_tls: bool = True
+
+    @model_validator(mode="after")
+    def validate_staging_secrets(self) -> "Settings":
+        if self.app_env in {"staging", "production"}:
+            if not self.jwt_secret_key or len(self.jwt_secret_key.strip()) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be configured with at least 32 characters"
+                )
+            if not self.otp_verifier_pepper or len(self.otp_verifier_pepper.strip()) < 32:
+                raise ValueError(
+                    "OTP_VERIFIER_PEPPER must be configured with at least 32 characters"
+                )
+            database_url = make_url(self.database_url)
+            if database_url.query.get("sslmode") != "verify-full":
+                raise ValueError(
+                    "DATABASE_URL must use sslmode=verify-full in staging and production"
+                )
+            ca_certificate = database_url.query.get("sslrootcert")
+            if not ca_certificate or not Path(ca_certificate).is_file():
+                raise ValueError(
+                    "DATABASE_URL must reference an available PostgreSQL CA certificate"
+                )
+            if self.email_provider == "resend":
+                if not self.resend_api_key or not self.email_from_address:
+                    raise ValueError(
+                        "RESEND_API_KEY and EMAIL_FROM_ADDRESS are required for Resend"
+                    )
+            elif (
+                not self.smtp_host
+                or not self.smtp_username
+                or not self.smtp_password
+                or not self.smtp_from_email
+                or not self.smtp_use_tls
+            ):
+                raise ValueError(
+                    "Authenticated SMTP with TLS is required for staging and production"
+                )
+        return self
+
+    @field_validator("database_url")
+    @classmethod
+    def validate_postgres_url(cls, value: str) -> str:
+        if not value:
+            raise ValueError("DATABASE_URL must be configured")
+        if not value.startswith("postgresql://") and not value.startswith("postgresql+psycopg://"):
+            raise ValueError("DATABASE_URL must use PostgreSQL with the psycopg 3 driver")
+        if value.startswith("postgresql://"):
+            return value.replace("postgresql://", "postgresql+psycopg://", 1)
+        return value
+
+    @property
+    def safe_database_url(self) -> str:
+        url = make_url(self.database_url)
+        if url.password is None:
+            return str(url)
+        return url.set(password="****").render_as_string(hide_password=False)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    try:
+        return Settings()
+    except ValidationError as exc:
+        raise RuntimeError("Invalid backend configuration") from exc

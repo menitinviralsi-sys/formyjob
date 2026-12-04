@@ -77,5 +77,6 @@ dist/
 build/
 github-pages-release/
 website/
-app/
-docs/reports/evidence/
+/app/
+docs/reports/evidence/*
+!docs/reports/evidence/README.md

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:name="id.mfahmifauzy.tuntas.harness.SyncRuntimeHarnessApplication"
+        tools:replace="android:name">
+
+        <!-- The harness is instrumentation-only and must not expose the production UI. -->
+        <activity
+            android:name="id.mfahmifauzy.tuntas.MainActivity"
+            tools:node="remove" />
+
+        <!-- Keep the AndroidX Startup provider and all unrelated initializers. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            tools:node="merge">
+            <!-- Remove only the WorkManager initializer from this harness variant. -->
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
+    </application>
+</manifest>

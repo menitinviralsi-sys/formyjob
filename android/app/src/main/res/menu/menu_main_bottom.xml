@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_dashboard"
+        android:title="@string/nav_dashboard"
+        android:icon="@drawable/ic_nav_dashboard" />
+    <item
+        android:id="@+id/nav_matter"
+        android:title="@string/nav_matter"
+        android:icon="@drawable/ic_nav_matter" />
+    <item
+        android:id="@+id/nav_workspace"
+        android:title="@string/nav_workspace"
+        android:icon="@drawable/ic_nav_workspace" />
+    <item
+        android:id="@+id/nav_profile"
+        android:title="@string/nav_profile"
+        android:icon="@drawable/ic_nav_profile" />
+</menu>

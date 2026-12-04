@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/matter_refresh"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/tuntas_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_l">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/matter_list_title"
+            android:textAppearance="@style/TextAppearance.TUNTAS.Title"
+            android:textColor="@color/tuntas_primary" />
+
+        <EditText
+            android:id="@+id/matter_search"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_m"
+            android:hint="@string/matter_search"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:background="@color/tuntas_surface"
+            android:padding="@dimen/spacing_m" />
+
+        <TextView
+            android:id="@+id/matter_offline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_s"
+            android:text="Offline: menampilkan data tersimpan."
+            android:textColor="@color/tuntas_warning"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/matter_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_s"
+            android:textColor="@color/tuntas_error"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/matter_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_l"
+            android:gravity="center"
+            android:text="@string/matter_empty"
+            android:textColor="@color/tuntas_neutral"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/matter_recycler"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="@dimen/spacing_m"
+            android:clipToPadding="false" />
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/matter_create"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="-72dp"
+            android:layout_marginBottom="@dimen/spacing_m"
+            android:contentDescription="@string/matter_create"
+            app:srcCompat="@android:drawable/ic_input_add" />
+    </LinearLayout>
+</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
