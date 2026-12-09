@@ -1,0 +1,41 @@
+name: Encrypted database backup
+
+# Prepared, not executed. This workflow requires owner-provided repository secrets
+# and must not be treated as a working backup until a real export and isolated
+# restore have both succeeded. See scripts/backup/README.md.
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age
+
+      - name: Export, encrypt, upload, and verify
+        env:
+          SUPABASE_BACKUP_DATABASE_URL: ${{ secrets.SUPABASE_BACKUP_DATABASE_URL }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BACKUP_RELEASE_TAG: db-backups
+          RETENTION_BACKUPS: "14"
+        run: bash scripts/backup/backup-supabase.sh

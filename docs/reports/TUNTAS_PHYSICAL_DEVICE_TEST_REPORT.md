@@ -16,8 +16,8 @@
 
 Evidence:
 
-- Login screen (raw evidence excluded from repository)
-- Registration screen (raw evidence excluded from repository)
+- [Login screen](./evidence/physical_demo/launch-20261203-162140.png)
+- [Registration screen](./evidence/physical_demo/registration-20261203-162231.png)
 - [Full direct-device deployment report](./TUNTAS_DIRECT_DEVICE_E2E_REPORT.md)
 
 ## Current test results

@@ -200,8 +200,8 @@ The instrumented test APK was also assembled:
 
 ## 18. Lokasi APK
 
-- Debug APK: `app-debug.apk`
-- Instrumented test APK: `app-debug-androidTest.apk`
+- Debug APK: [app-debug.apk](/C:/Project/TUNTAS/android/app/build/outputs/apk/debug/app-debug.apk)
+- Instrumented test APK: [app-debug-androidTest.apk](/C:/Project/TUNTAS/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk)
 
 ## 19. Error dan warning
 

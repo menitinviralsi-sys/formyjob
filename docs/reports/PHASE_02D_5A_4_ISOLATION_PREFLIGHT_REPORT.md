@@ -181,12 +181,12 @@ verified.
 
 Attempt 1:
 
-- XML: `TEST-tuntasManagedRuntime021A1.xml` (raw evidence excluded from repository)
-- Device logcat: `preflight-logcat.txt` (raw evidence excluded from repository)
-- Filtered task output: `managed-run-summary.txt` (raw evidence excluded from repository)
-- Task graph: `managed-task-dry-run.log` (raw evidence excluded from repository)
+- XML: [`TEST-tuntasManagedRuntime021A1.xml`](./evidence/phase_02d_5a_4/attempt-01/TEST-tuntasManagedRuntime021A1.xml)
+- Device logcat: [`preflight-logcat.txt`](./evidence/phase_02d_5a_4/attempt-01/preflight-logcat.txt)
+- Filtered task output: [`managed-run-summary.txt`](./evidence/phase_02d_5a_4/attempt-01/managed-run-summary.txt)
+- Task graph: [`managed-task-dry-run.log`](./evidence/phase_02d_5a_4/managed-task-dry-run.log)
 
-Attempt 2 install failure: `managed-run-summary.txt` (raw evidence excluded from repository).
+Attempt 2 install failure: [`managed-run-summary.txt`](./evidence/phase_02d_5a_4/attempt-02/managed-run-summary.txt).
 There is no attempt-2 test XML because instrumentation did not start.
 
 Current APKs:

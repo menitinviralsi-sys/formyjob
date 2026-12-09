@@ -195,7 +195,17 @@ backup workflow in `.github/workflows/` and are documented further in
 The backup workflow is **prepared, not executed**. No real export, upload, checksum verification,
 decryption, or isolated restore has been performed.
 
-## 8. Landing page variables
+## 8. Optional web frontend CORS origin
+
+| Variable | Required | Function and constraints |
+|---|---|---|
+| `FRONTEND_URL` | No | One or comma-separated HTTPS origins allowed for browser CORS. Native Android clients do not need CORS. Never use a wildcard or include credentials/secrets. |
+
+When set, the backend applies FastAPI `CORSMiddleware` for the listed exact origins. Local development
+may leave it unset. Deployment must use the owner-provided frontend HTTPS origin; there is no default
+production domain.
+
+## 9. Landing page variables
 
 The landing page has **no environment variables**. It is static HTML, CSS, and vanilla JavaScript.
 It must never receive:
@@ -208,7 +218,7 @@ It must never receive:
 
 The public GitHub Pages repository must contain only `index.html` and `assets/`.
 
-## 9. Secret-handling checklist
+## 10. Secret-handling checklist
 
 - [ ] Values exist only in the hosting provider's secret store.
 - [ ] Repository files contain placeholders only.

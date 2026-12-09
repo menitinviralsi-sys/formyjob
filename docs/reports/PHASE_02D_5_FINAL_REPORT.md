@@ -211,7 +211,7 @@ or backend request ran.
 Room file creation/cleanup, session/preferences, WorkerFactory rejection, loopback HTTP
 configuration/request count, and outbox assertions remain unverified. The test-only storage fix
 has not been observed on-device. Evidence is retained under
-`evidence/phase_02d_5a_4/` (raw evidence excluded from repository).
+[`evidence/phase_02d_5a_4/`](./evidence/phase_02d_5a_4/).
 
 **A.4 verdict: BLOCKED — NOT PASS.** Phase 02D.5 remains **IN PROGRESS / BLOCKED — NOT
 COMPLETE**. Phase 02D.5-B and Phase 02D.6 have not started.
@@ -234,7 +234,7 @@ scenarios remain untested. No production logic, backend, schema, connected test,
 device was targeted. See
 [`PHASE_02D_5A_4R1_PREFLIGHT_RECOVERY_REPORT.md`](./PHASE_02D_5A_4R1_PREFLIGHT_RECOVERY_REPORT.md)
 and the retained logs and zero-test HTML under
-`evidence/phase_02d_5a_4r1/` (raw evidence excluded from repository).
+[`evidence/phase_02d_5a_4r1/`](./evidence/phase_02d_5a_4r1/).
 
 **A.4-R1 verdict: BLOCKED — NOT PASS.** Phase 02D.5 remains **IN PROGRESS / BLOCKED — NOT
 COMPLETE**. Phase 02D.5-B and Phase 02D.6 have not started.

@@ -27,9 +27,9 @@ TECNO.
 - [`PHASE_02D_5A_4R1_PREFLIGHT_RECOVERY_REPORT.md`](./PHASE_02D_5A_4R1_PREFLIGHT_RECOVERY_REPORT.md)
 - [`PHASE_02D_5A_2_WORKMANAGER_RUNTIME_EXECUTION_REPORT.md`](./PHASE_02D_5A_2_WORKMANAGER_RUNTIME_EXECUTION_REPORT.md)
 - [`PHASE_02D_5_FINAL_REPORT.md`](./PHASE_02D_5_FINAL_REPORT.md)
-- A.4 attempt-01 logcat and XML under `evidence/phase_02d_5a_4/attempt-01/` (raw evidence excluded from repository)
-- A.4 attempt-02 managed-run summary under `evidence/phase_02d_5a_4/attempt-02/` (raw evidence excluded from repository)
-- R1 verbose log, dry-run, cached invocation, forced invocation, and HTML summary under `evidence/phase_02d_5a_4r1/` (raw evidence excluded from repository)
+- A.4 attempt-01 logcat and XML under [`evidence/phase_02d_5a_4/attempt-01/`](./evidence/phase_02d_5a_4/attempt-01/)
+- A.4 attempt-02 managed-run summary under [`evidence/phase_02d_5a_4/attempt-02/`](./evidence/phase_02d_5a_4/attempt-02/)
+- R1 verbose log, dry-run, cached invocation, forced invocation, and HTML summary under [`evidence/phase_02d_5a_4r1/`](./evidence/phase_02d_5a_4r1/)
 - `android/app/build.gradle.kts`, `android/build.gradle.kts`,
   `android/gradle/wrapper/gradle-wrapper.properties`, and `android/settings.gradle.kts`
 - Existing device-identification evidence in the A.2 and Phase 02D.5 final reports

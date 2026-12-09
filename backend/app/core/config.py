@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     smtp_password: str | None = Field(default=None, repr=False)
     smtp_from_email: str | None = None
     smtp_use_tls: bool = True
+    frontend_url: str | None = None
 
     @model_validator(mode="after")
     def validate_staging_secrets(self) -> "Settings":

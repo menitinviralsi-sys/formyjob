@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="330" viewBox="0 0 280 330" role="img" aria-label="FormyJob stacked logo">
+  <rect x="70" y="12" width="140" height="140" rx="28" fill="#0B1F3A"/>
+  <path d="M106 82h68M140 48v68" fill="none" stroke="#78A4FF" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="106" cy="82" r="18" fill="#FFFFFF"/>
+  <circle cx="140" cy="48" r="18" fill="#2F6FED"/>
+  <circle cx="174" cy="82" r="18" fill="#35C6B5"/>
+  <circle cx="140" cy="116" r="18" fill="#FFFFFF"/>
+  <circle cx="140" cy="116" r="11" fill="#18375F"/>
+  <path d="M132 116l6 6 12-14" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="140" y="228" fill="#14233B" text-anchor="middle" font-family="Segoe UI,Inter,Arial,sans-serif" font-size="48" font-weight="700" letter-spacing="-1">FormyJob</text>
+  <text x="140" y="270" fill="#5E6B7E" text-anchor="middle" font-family="Segoe UI,Inter,Arial,sans-serif" font-size="18" font-weight="600">ORGANIZE WORK</text>
+</svg>

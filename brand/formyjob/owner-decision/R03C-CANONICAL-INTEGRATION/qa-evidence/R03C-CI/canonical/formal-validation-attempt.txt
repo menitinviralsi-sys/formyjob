@@ -1,0 +1,34 @@
+﻿Command: java -cp <existing NetBeans 21 + Android Studio Jetty 6.1.26 classpath> nu.validator.client.SimpleCommandLineValidator --format json --no-langdetect --stdout website/index.html
+Attempted UTC: 2026-12-08T15:26:00Z
+--- output ---
+java : Exception in thread "main" java.lang.NoClassDefFoundError: org/eclipse/jetty/util/ajax/JSON
+At line:6 char:1
++ java -cp $cp nu.validator.client.SimpleCommandLineValidator --format  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Exception in th.../util/ajax/JSON:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+	at com.cybozu.labs.langdetect.DetectorFactory.loadProfile(DetectorFactory.java:121)
+	at nu.validator.checker.LanguageDetectingChecker.<clinit>(LanguageDetectingChecker.java:218)
+	at java.base/jdk.internal.misc.Unsafe.ensureClassInitialized0(Native Method)
+	at java.base/jdk.internal.misc.Unsafe.ensureClassInitialized(Unsafe.java:1166)
+	at 
+java.base/jdk.internal.reflect.MethodHandleAccessorFactory.ensureClassInitialized(MethodHandleAccessorFactory.java:341)
+	at 
+java.base/jdk.internal.reflect.MethodHandleAccessorFactory.newConstructorAccessor(MethodHandleAccessorFactory.java:104)
+	at java.base/jdk.internal.reflect.ReflectionFactory.newConstructorAccessor(ReflectionFactory.java:143)
+	at java.base/java.lang.reflect.Constructor.acquireConstructorAccessor(Constructor.java:546)
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:496)
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:483)
+	at nu.validator.checker.jing.CheckerSchema.createValidator(CheckerSchema.java:91)
+	at nu.validator.validation.SimpleDocumentValidator.setUpValidatorAndParsers(SimpleDocumentValidator.java:308)
+	at nu.validator.client.SimpleCommandLineValidator.setSchema(SimpleCommandLineValidator.java:345)
+	at nu.validator.client.SimpleCommandLineValidator.setup(SimpleCommandLineValidator.java:356)
+	at nu.validator.client.SimpleCommandLineValidator.main(SimpleCommandLineValidator.java:318)
+Caused by: java.lang.ClassNotFoundException: org.eclipse.jetty.util.ajax.JSON
+	at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:580)
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490)
+	... 15 more
+EXIT_CODE=1
+--- jetty-util-ajax search result (already installed locations) ---
+NOT FOUND: no jetty-util-ajax jar in Program Files, Program Files (x86), .gradle, or .m2

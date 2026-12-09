@@ -54,6 +54,16 @@ def test_settings_repr_hides_database_and_email_credentials():
     assert "resend-secret" not in repr(settings)
 
 
+def test_settings_reads_optional_frontend_url():
+    settings = Settings(
+        database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+        app_env="test",
+        frontend_url="https://app.formyjob.my.id",
+    )
+
+    assert settings.frontend_url == "https://app.formyjob.my.id"
+
+
 @pytest.mark.parametrize("app_env", ["staging", "production"])
 def test_deployment_environments_reject_missing_jwt_secret(monkeypatch, app_env):
     monkeypatch.setenv(
