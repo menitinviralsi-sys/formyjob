@@ -11,6 +11,11 @@ from app.core.config import Settings
 
 RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
+# User-facing product identity. Technical compatibility identifiers
+# (provider endpoint, environment variable names, JWT issuer/audience)
+# intentionally remain unchanged.
+EMAIL_BRAND_NAME = "FormyJob"
+
 
 class _NoRedirectHandler(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -83,9 +88,9 @@ class SmtpEmailSender(EmailSender):
         if purpose not in {"REGISTRATION", "INVITATION_ACCEPTANCE"}:
             raise EmailDeliveryError("Unsupported email verification purpose")
         subject = (
-            "TUNTAS account verification"
+            f"{EMAIL_BRAND_NAME} account verification"
             if purpose == "REGISTRATION"
-            else "TUNTAS invitation verification"
+            else f"{EMAIL_BRAND_NAME} invitation verification"
         )
         self._send(
             recipient=email,
@@ -96,8 +101,8 @@ class SmtpEmailSender(EmailSender):
     def send_invitation(self, *, email: str, invitation_id: str) -> None:
         self._send(
             recipient=email,
-            subject="TUNTAS invitation",
-            body=f"Open TUNTAS and accept invitation {invitation_id}.",
+            subject=f"{EMAIL_BRAND_NAME} invitation",
+            body=f"Open {EMAIL_BRAND_NAME} and accept invitation {invitation_id}.",
         )
 
 
@@ -148,17 +153,17 @@ class ResendEmailSender(EmailSender):
         if purpose not in {"REGISTRATION", "INVITATION_ACCEPTANCE"}:
             raise EmailDeliveryError("Unsupported email verification purpose")
         subject = (
-            "TUNTAS account verification"
+            f"{EMAIL_BRAND_NAME} account verification"
             if purpose == "REGISTRATION"
-            else "TUNTAS invitation verification"
+            else f"{EMAIL_BRAND_NAME} invitation verification"
         )
         self._send(recipient=email, subject=subject, body=f"Use this verification code: {otp}")
 
     def send_invitation(self, *, email: str, invitation_id: str) -> None:
         self._send(
             recipient=email,
-            subject="TUNTAS invitation",
-            body=f"Open TUNTAS and accept invitation {invitation_id}.",
+            subject=f"{EMAIL_BRAND_NAME} invitation",
+            body=f"Open {EMAIL_BRAND_NAME} and accept invitation {invitation_id}.",
         )
 
 

@@ -1,14 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
-        android:name="id.mfahmifauzy.tuntas.harness.SyncRuntimeHarnessApplication"
+        android:name="id.mfahmifauzy.formyjob.harness.SyncRuntimeHarnessApplication"
         tools:replace="android:name">
 
         <!-- The harness is instrumentation-only and must not expose the production UI. -->
         <activity
-            android:name="id.mfahmifauzy.tuntas.MainActivity"
+            android:name="id.mfahmifauzy.formyjob.MainActivity"
             tools:node="remove" />
 
         <!-- Keep the AndroidX Startup provider and all unrelated initializers. -->

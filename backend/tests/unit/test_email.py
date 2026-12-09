@@ -34,7 +34,7 @@ def _resend_settings() -> Settings:
         database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
         app_env="test",
         email_provider="resend",
-        email_from_address="TUNTAS <no-reply@example.test>",
+        email_from_address="FormyJob <no-reply@example.test>",
         resend_api_key="test-resend-secret",
     )
 
@@ -42,8 +42,8 @@ def _resend_settings() -> Settings:
 @pytest.mark.parametrize(
     ("purpose", "subject"),
     [
-        ("REGISTRATION", "TUNTAS account verification"),
-        ("INVITATION_ACCEPTANCE", "TUNTAS invitation verification"),
+        ("REGISTRATION", "FormyJob account verification"),
+        ("INVITATION_ACCEPTANCE", "FormyJob invitation verification"),
     ],
 )
 def test_resend_sender_sends_otp_purposes_over_https(purpose, subject):
@@ -73,7 +73,7 @@ def test_smtp_sender_accepts_invitation_acceptance_otp(monkeypatch):
         database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
         app_env="test",
         smtp_host="smtp.example.test",
-        smtp_from_email="TUNTAS <no-reply@example.test>",
+        smtp_from_email="FormyJob <no-reply@example.test>",
     )
     sender = SmtpEmailSender(settings)
     sent = []
@@ -85,7 +85,7 @@ def test_smtp_sender_accepts_invitation_acceptance_otp(monkeypatch):
         purpose="INVITATION_ACCEPTANCE",
     )
 
-    assert sent[0]["subject"] == "TUNTAS invitation verification"
+    assert sent[0]["subject"] == "FormyJob invitation verification"
     assert "12345678" in sent[0]["body"]
 
 

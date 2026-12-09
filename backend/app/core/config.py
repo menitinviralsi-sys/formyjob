@@ -1,3 +1,4 @@
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,7 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    app_name: str = Field(default="TUNTAS API", min_length=1)
+    app_name: str = Field(default="FormyJob API", min_length=1)
     app_env: Literal["development", "test", "staging", "production"] = "development"
     app_host: str = "127.0.0.1"
     app_port: int = Field(default=8000, ge=1, le=65535)
@@ -39,6 +40,9 @@ class Settings(BaseSettings):
     registration_otp_resend_cooldown_seconds: int = Field(default=60, ge=10, le=3600)
     invitation_expiration_seconds: int = Field(default=604800, ge=300, le=2592000)
     otp_verifier_pepper: str = Field(default="", repr=False)
+    client_ip_source: Literal["direct", "cloudflare"] = "direct"
+    client_ip_header: str = "CF-Connecting-IP"
+    client_ip_require_header: bool = False
     trusted_proxy_ips: str = Field(default="")
     email_provider: Literal["smtp", "resend"] = "smtp"
     email_from_address: str | None = None
@@ -71,6 +75,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "DATABASE_URL must reference an available PostgreSQL CA certificate"
                 )
+            if self.client_ip_source != "cloudflare":
+                raise ValueError(
+                    "CLIENT_IP_SOURCE must be cloudflare in staging and production"
+                )
+            if not self.client_ip_require_header:
+                raise ValueError(
+                    "CLIENT_IP_REQUIRE_HEADER must be true in staging and production"
+                )
             if self.email_provider == "resend":
                 if not self.resend_api_key or not self.email_from_address:
                     raise ValueError(
@@ -87,6 +99,28 @@ class Settings(BaseSettings):
                     "Authenticated SMTP with TLS is required for staging and production"
                 )
         return self
+
+    @field_validator("client_ip_header")
+    @classmethod
+    def validate_client_ip_header(cls, value: str) -> str:
+        if value.strip().lower() != "cf-connecting-ip":
+            raise ValueError("CLIENT_IP_HEADER must be CF-Connecting-IP")
+        return "CF-Connecting-IP"
+
+    @field_validator("trusted_proxy_ips")
+    @classmethod
+    def validate_trusted_proxy_ips(cls, value: str) -> str:
+        for raw_value in value.split(","):
+            candidate = raw_value.strip()
+            if not candidate:
+                continue
+            try:
+                ipaddress.ip_network(candidate, strict=False)
+            except ValueError as exc:
+                raise ValueError(
+                    "TRUSTED_PROXY_IPS must contain valid IP networks"
+                ) from exc
+        return value
 
     @field_validator("database_url")
     @classmethod

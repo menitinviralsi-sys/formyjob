@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TUNTAS</string>
+    <string name="app_name">FormyJob</string>
     <string name="app_tagline">Every Matter. Followed Through.</string>
     <string name="login_subtitle">Kelola pekerjaan dengan lebih terstruktur.</string>
     <string name="login_email">Email</string>

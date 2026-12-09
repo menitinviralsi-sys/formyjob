@@ -63,13 +63,33 @@ __pycache__/
 *.sql
 *.sqlite
 *.sqlite3
+*.sqlite-*
 *.db
+*.db-*
 *.bak
 *.backup
 *.zip
 *.7z
+*.rar
 *.tar
+*.tgz
 *.gz
+
+# Age-encrypted backups and private identities
+*.age
+**/keys.txt
+**/age-key.txt
+**/age-keys.txt
+**/age-identity*.txt
+**/*.agekey
+**/*.age-key
+
+# Python virtual environments (additional forms)
+venv/
+**/venv/
+
+# Local recovery evidence; never publish
+/_recovery/
 
 # Generated, temporary, and runtime evidence
 *.log

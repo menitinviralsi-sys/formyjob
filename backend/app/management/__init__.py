@@ -1,1 +1,1 @@
-"""TUNTAS management commands."""
+"""FormyJob management commands."""

@@ -1,0 +1,48 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings, get_settings
+from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def clear_dependency_overrides():
+    yield
+    app.dependency_overrides.clear()
+
+
+def _cloudflare_settings() -> Settings:
+    return Settings(
+        database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+        app_env="test",
+        client_ip_source="cloudflare",
+        client_ip_require_header=True,
+    )
+
+
+def test_registration_otp_request_rejects_x_forwarded_for_only():
+    app.dependency_overrides[get_settings] = _cloudflare_settings
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/v1/registration/otp/request",
+        json={"email": "client-ip-test@example.test"},
+        headers={"X-Forwarded-For": "198.51.100.20, 10.0.0.1"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Client identity could not be verified"}
+
+
+def test_registration_otp_request_rejects_malformed_cloudflare_header():
+    app.dependency_overrides[get_settings] = _cloudflare_settings
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/v1/registration/otp/request",
+        json={"email": "client-ip-test@example.test"},
+        headers={"CF-Connecting-IP": "198.51.100.20, 10.0.0.1"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Client identity could not be verified"}

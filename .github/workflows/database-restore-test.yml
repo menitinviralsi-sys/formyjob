@@ -1,0 +1,54 @@
+name: Database restore test
+
+# Prepared, not executed. Manual-only and protected by the backup-restore
+# environment. The age private key must be stored only in that environment.
+# A successful run proves an isolated restore; it does not authorize a restore
+# over the staging database.
+
+on:
+  workflow_dispatch:
+    inputs:
+      asset_name:
+        description: "Optional backup asset name from the db-backups release"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: backup-restore
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age
+
+      - name: Verify checksum and restore into isolated PostgreSQL
+        env:
+          AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BACKUP_RELEASE_TAG: db-backups
+          RESTORE_ASSET_NAME: ${{ inputs.asset_name }}
+        run: bash scripts/backup/restore-supabase.sh "$RESTORE_ASSET_NAME"

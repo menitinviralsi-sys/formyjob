@@ -575,7 +575,7 @@ rejection, MockWebServer loopback/request count, outbox query, and cleanup remai
 No WorkManager worker or backend request was executed. See
 [`PHASE_02D_5A_4_ISOLATION_PREFLIGHT_REPORT.md`](./reports/PHASE_02D_5A_4_ISOLATION_PREFLIGHT_REPORT.md)
 and the retained XML/logcat evidence under
-`evidence/phase_02d_5a_4/` (raw evidence excluded from repository).
+[`evidence/phase_02d_5a_4/`](./reports/evidence/phase_02d_5a_4/).
 
 ### Phase 02D.5-A.4-R1 focused preflight recovery — 2026-12-02
 
@@ -594,7 +594,7 @@ WorkManager worker, backend request, connected test, or physical-device ADB comm
 R1 verdict: **BLOCKED — NOT PASS**. See
 [`PHASE_02D_5A_4R1_PREFLIGHT_RECOVERY_REPORT.md`](./reports/PHASE_02D_5A_4R1_PREFLIGHT_RECOVERY_REPORT.md)
 and
-`evidence/phase_02d_5a_4r1/` (raw evidence excluded from repository).
+[`evidence/phase_02d_5a_4r1/`](./reports/evidence/phase_02d_5a_4r1/).
 
 Phase 02D.5 and Phase 02D.5-A remain **IN PROGRESS / BLOCKED — NOT COMPLETE**. Phase 02D.5-B
 and Phase 02D.6 have not started.

@@ -1,7 +1,7 @@
 [project]
 name = "tuntas-backend"
 version = "0.1.0"
-description = "TUNTAS FastAPI and PostgreSQL backend foundation"
+description = "FormyJob FastAPI and PostgreSQL backend foundation"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1",

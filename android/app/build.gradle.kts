@@ -62,11 +62,11 @@ val syncRuntimeHarnessTestBuild = providers.gradleProperty("syncRuntimeHarnessTe
     .map { it.toBoolean() }
     .getOrElse(false)
 val runtimeIsolationPreflightClass =
-    "id.mfahmifauzy.tuntas.data.sync.SyncRuntimeIsolationPreflightInstrumentedTest"
+    "id.mfahmifauzy.formyjob.data.sync.SyncRuntimeIsolationPreflightInstrumentedTest"
 val physicalRuntimePreflightClass =
-    "id.mfahmifauzy.tuntas.data.sync.SyncRuntimePhysicalIsolationPreflightInstrumentedTest"
+    "id.mfahmifauzy.formyjob.data.sync.SyncRuntimePhysicalIsolationPreflightInstrumentedTest"
 val syncRuntimeHarnessIsolationClass =
-    "id.mfahmifauzy.tuntas.data.sync.SyncRuntimeHarnessIsolationPreflightInstrumentedTest"
+    "id.mfahmifauzy.formyjob.data.sync.SyncRuntimeHarnessIsolationPreflightInstrumentedTest"
 
 if ((runtimeIsolationPreflightOnly || physicalRuntimePreflightOnly)
     && !includeSyncRuntimeAcceptance) {
@@ -87,11 +87,11 @@ if (syncRuntimeHarnessTestBuild
 }
 
 android {
-    namespace = "id.mfahmifauzy.tuntas"
+    namespace = "id.mfahmifauzy.formyjob"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "id.mfahmifauzy.tuntas"
+        applicationId = "id.mfahmifauzy.formyjob"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -187,9 +187,17 @@ tasks.configureEach {
 }
 
 tasks.withType<JavaCompile>().configureEach {
+    // Preserve the historical id.mfahmifauzy.tuntas sources on disk, but do not
+    // compile them: they import the old tuntas.R/BuildConfig and cannot compile
+    // under the id.mfahmifauzy.formyjob namespace. The active FormyJob package is
+    // a complete duplicate, so excluding the legacy trees removes no feature.
+    exclude("**/id/mfahmifauzy/tuntas/**")
     if (!includeSyncRuntimeAcceptance
         && name.contains("AndroidTestJavaWithJavac")) {
         exclude("**/SyncWorkerLeaseRecoveryInstrumentedTest.java")
+        exclude("**/SyncRuntimeHarnessIsolationPreflightInstrumentedTest.java")
+        exclude("**/SyncRuntimeIsolationPreflightInstrumentedTest.java")
+        exclude("**/SyncRuntimePhysicalIsolationPreflightInstrumentedTest.java")
     }
 }
 

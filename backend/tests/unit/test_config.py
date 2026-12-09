@@ -119,7 +119,9 @@ def test_staging_accepts_verified_tls_and_resend_configuration(monkeypatch, tmp_
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
     monkeypatch.setenv("EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("RESEND_API_KEY", "test-only-resend-key")
-    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "TUNTAS <no-reply@example.test>")
+    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
+    monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
+    monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "true")
     monkeypatch.setenv("DATABASE_ECHO", "true")
     settings = Settings()
     engine = create_database_engine(settings)
@@ -140,9 +142,74 @@ def test_staging_rejects_database_url_without_verified_tls(monkeypatch):
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
     monkeypatch.setenv("EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("RESEND_API_KEY", "test-only-resend-key")
-    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "TUNTAS <no-reply@example.test>")
+    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
     with pytest.raises(ValidationError, match="sslmode=verify-full"):
         Settings()
+
+
+def _set_staging_base(monkeypatch, tmp_path):
+    from sqlalchemy.engine import make_url
+
+    ca_certificate = tmp_path / "supabase-ca.crt"
+    ca_certificate.write_text("test-only-certificate", encoding="utf-8")
+    database_url = make_url(
+        "postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas"
+    ).set(
+        query={
+            "sslmode": "verify-full",
+            "sslrootcert": str(ca_certificate),
+        }
+    )
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        database_url.render_as_string(hide_password=False),
+    )
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("JWT_SECRET_KEY", "j" * 32)
+    monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
+    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("RESEND_API_KEY", "test-only-resend-key")
+    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
+
+
+def test_staging_requires_cloudflare_client_ip_source(monkeypatch, tmp_path):
+    _set_staging_base(monkeypatch, tmp_path)
+    monkeypatch.delenv("CLIENT_IP_SOURCE", raising=False)
+
+    with pytest.raises(ValidationError, match="CLIENT_IP_SOURCE"):
+        Settings()
+
+
+def test_staging_requires_client_ip_header(monkeypatch, tmp_path):
+    _set_staging_base(monkeypatch, tmp_path)
+    monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
+    monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "false")
+
+    with pytest.raises(ValidationError, match="CLIENT_IP_REQUIRE_HEADER"):
+        Settings()
+
+
+def test_client_ip_header_must_be_cloudflare(monkeypatch):
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+    )
+    monkeypatch.setenv("CLIENT_IP_HEADER", "x-forwarded-for")
+
+    with pytest.raises(ValidationError, match="CLIENT_IP_HEADER"):
+        Settings()
+
+
+def test_client_ip_header_is_normalized(monkeypatch):
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+    )
+    monkeypatch.setenv("CLIENT_IP_HEADER", "cf-connecting-ip")
+
+    settings = Settings()
+
+    assert settings.client_ip_header == "CF-Connecting-IP"
 
 
 def test_staging_rejects_resend_without_sender_configuration(monkeypatch, tmp_path):
@@ -167,6 +234,8 @@ def test_staging_rejects_resend_without_sender_configuration(monkeypatch, tmp_pa
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
     monkeypatch.setenv("EMAIL_PROVIDER", "resend")
     monkeypatch.delenv("RESEND_API_KEY", raising=False)
-    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "TUNTAS <no-reply@example.test>")
+    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
+    monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
+    monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "true")
     with pytest.raises(ValidationError, match="RESEND_API_KEY"):
         Settings()

@@ -1,4 +1,7 @@
-# TUNTAS Backend
+# FormyJob Backend
+
+This backend was previously identified as TUNTAS. The project now uses FormyJob as its product
+display name while preserving historical technical decisions and compatibility identifiers.
 
 The backend is implemented in `app/` using FastAPI, SQLAlchemy 2.x, Pydantic, and Alembic.
 Implemented API areas include authentication/session management, workspace and membership
@@ -20,7 +23,7 @@ PASS does not establish migration or PostgreSQL integration correctness.
 ## Windows setup
 
 ```powershell
-cd C:\Project\TUNTAS\backend
+Set-Location .\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -112,8 +115,10 @@ validation errors hide supplied values.
 Free + Supabase Free setup:
 
 - Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM_ADDRESS` in Render's secret
-  configuration. Resend requires a verified sending domain. Its free quota is 100 messages/day
-  and 3,000/month; sends stop at quota rather than being retried or upgraded automatically.
+  configuration. Use `FormyJob <no-reply@verified-domain>` as the sender identity; verification and
+  invitation emails identify the product as FormyJob. Resend requires a verified sending domain. Its
+  free quota is 100 messages/day and 3,000/month; sends stop at quota rather than being retried or
+  upgraded automatically.
 - Use the Supabase shared **session** pooler for Render's IPv4 egress. Keep the database password
   only in Render's `DATABASE_URL` secret, include `sslmode=verify-full` and the Supabase CA
   certificate path, and enable database SSL enforcement in Supabase before connecting.

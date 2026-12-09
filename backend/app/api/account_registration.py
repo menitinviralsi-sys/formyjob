@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user
+from app.core.client_ip import ClientIPError, resolve_client_ip
 from app.core.config import Settings, get_settings
 from app.core.tokens import InvalidAccessToken, verify_access_token
 from app.db import session as database_session
@@ -56,25 +57,23 @@ def _sender(settings: Settings):
     return create_email_sender(settings)
 
 
-def _trusted_source_ip(http_request: Request, settings: Settings) -> str | None:
-    peer = http_request.client.host if http_request.client else None
-    trusted = {
-        value.strip()
-        for value in settings.trusted_proxy_ips.split(",")
-        if value.strip()
-    }
-    if peer not in trusted:
-        return peer
-    forwarded = http_request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return peer
+def _client_ip(
+    http_request: Request,
+    settings: Settings = Depends(get_settings),
+) -> str:
+    try:
+        return resolve_client_ip(http_request, settings)
+    except ClientIPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Client identity could not be verified",
+        ) from exc
 
 
 @router.post("/otp/request", status_code=status.HTTP_202_ACCEPTED)
 def registration_otp_request(
     request: RegistrationOtpRequest,
-    http_request: Request,
+    source_ip: str = Depends(_client_ip),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
     try:
@@ -84,7 +83,7 @@ def registration_otp_request(
             settings=settings,
             sender=sender,
             email=str(request.email),
-            source_ip=_trusted_source_ip(http_request, settings),
+            source_ip=source_ip,
         )
     except (EmailDeliveryError, OtpResendCooldown) as exc:
         if isinstance(exc, OtpResendCooldown):
@@ -104,7 +103,7 @@ def registration_otp_request(
 @router.post("/otp/verify")
 def registration_otp_verify(
     request: RegistrationOtpVerifyRequest,
-    http_request: Request,
+    source_ip: str = Depends(_client_ip),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
     try:
@@ -113,7 +112,7 @@ def registration_otp_verify(
             settings=settings,
             email=str(request.email),
             otp=request.otp,
-            source_ip=_trusted_source_ip(http_request, settings),
+            source_ip=source_ip,
         )
     except OtpExpired as exc:
         raise HTTPException(
@@ -129,16 +128,6 @@ def registration_otp_verify(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid verification code",
-        ) from exc
-    except OtpExpired as exc:
-        raise HTTPException(
-            status_code=status.HTTP_410_GONE,
-            detail="Verification code has expired",
-        ) from exc
-    except OtpAttemptLimit as exc:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Verification attempt limit reached",
         ) from exc
     return {"status": "VERIFIED"}
 
@@ -203,7 +192,7 @@ def _invitation_response(invitation: UserInvitation) -> InvitationResponse:
 @invitations_router.post("/otp/request", status_code=status.HTTP_202_ACCEPTED)
 def invitation_otp_request(
     request: RegistrationOtpRequest,
-    http_request: Request,
+    source_ip: str = Depends(_client_ip),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
     try:
@@ -212,7 +201,7 @@ def invitation_otp_request(
             settings=settings,
             sender=_sender(settings),
             email=str(request.email),
-            source_ip=_trusted_source_ip(http_request, settings),
+            source_ip=source_ip,
         )
     except (OtpResendCooldown, OtpAttemptLimit):
         raise HTTPException(
@@ -232,7 +221,7 @@ def invitation_otp_request(
 @invitations_router.post("/otp/verify")
 def invitation_otp_verify(
     request: RegistrationOtpVerifyRequest,
-    http_request: Request,
+    source_ip: str = Depends(_client_ip),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
     try:
@@ -241,7 +230,7 @@ def invitation_otp_verify(
             settings=settings,
             email=str(request.email),
             otp=request.otp,
-            source_ip=_trusted_source_ip(http_request, settings),
+            source_ip=source_ip,
         )
     except OtpExpired:
         raise HTTPException(

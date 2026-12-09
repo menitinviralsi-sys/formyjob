@@ -1,6 +1,9 @@
-# TUNTAS Environment Variables
+# FormyJob Environment Variables
 
-**Last updated:** 2026-12-04  
+FormyJob was previously identified as TUNTAS. This reference preserves existing environment
+variable names and compatibility values; only presentation branding may change in this phase.
+
+**Last updated:** 2026-12-09
 **Scope:** backend staging/production configuration and the separate public landing page.  
 **Rule:** this document lists variable names and functions only. It never contains a real secret,
 token, password, API key, connection string, or account identifier.
@@ -11,6 +14,9 @@ canonical placeholder templates are:
 - `backend/.env.example` for local development
 - `backend/.env.staging.example` for the proposed free-tier staging environment
 
+Provider identity references are recorded in
+[`PROVIDER_IDENTITY.md`](./PROVIDER_IDENTITY.md).
+
 Neither template is a substitute for the hosting provider's secret store. Do not commit a populated
 `.env`, and do not paste real values into documentation, chat, screenshots, issues, or the website.
 
@@ -18,16 +24,22 @@ Neither template is a substitute for the hosting provider's secret store. Do not
 
 | Variable | Required | Function and constraints |
 |---|---|---|
-| `APP_NAME` | No | FastAPI display name. Default: `TUNTAS API`. Must not be empty. |
+| `APP_NAME` | No | FastAPI display name. Default: `FormyJob API`. Must not be empty. |
 | `APP_ENV` | No | One of `development`, `test`, `staging`, `production`. Default: `development`. `staging` and `production` enable fail-closed validation described below. |
 | `APP_HOST` | No | Application-level host setting. Default: `127.0.0.1`. It is not the bind address used by the documented Render start command. |
 | `APP_PORT` | No | Application-level port (1–65535). Default: `8000`. It is not the port used by the documented Render start command; Render supplies `$PORT`. |
 
-The documented Render start command binds explicitly:
+The documented Render start command binds explicitly and disables Uvicorn's proxy-header
+rewriting:
 
 ```text
-python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
 ```
+
+`--no-proxy-headers` is deliberate. Render sets `FORWARDED_ALLOW_IPS=*` for Python services; without
+the flag, Uvicorn trusts the caller-controlled `X-Forwarded-For` chain and rewrites
+`request.client`. The application resolves the client IP from `CF-Connecting-IP` instead, as
+described in section 4.
 
 ## 2. Database
 
@@ -87,20 +99,30 @@ environments or committed to source control.
 
 | Variable | Required | Function and constraints |
 |---|---|---|
-| `TRUSTED_PROXY_IPS` | No | Comma-separated list of **immediate peer** IP addresses whose `X-Forwarded-For` header may be trusted. Default: empty. |
+| `CLIENT_IP_SOURCE` | **Yes in staging/production** | `direct` (development/test default) or `cloudflare`. Staging and production must use `cloudflare`; startup fails otherwise. |
+| `CLIENT_IP_HEADER` | No | Must be `CF-Connecting-IP`. The validator normalizes case. Default: `CF-Connecting-IP`. |
+| `CLIENT_IP_REQUIRE_HEADER` | **Yes in staging/production** | Must be `true`; a missing header causes HTTP 400 on OTP routes. Default: `false`. |
+| `TRUSTED_PROXY_IPS` | No | Optional comma-separated immediate-peer allowlist. Default: empty. When non-empty, the socket peer must match one of the networks or the request is rejected. It does not select an `X-Forwarded-For` entry. |
 
-Behavior in `app.api.account_registration._trusted_source_ip`:
+Behavior in `app.core.client_ip.resolve_client_ip`:
 
-- If the immediate peer is not in `TRUSTED_PROXY_IPS`, the peer address is used and
-  `X-Forwarded-For` is ignored.
-- If the immediate peer is trusted and the header exists, the first comma-separated forwarded
-  address is used for OTP resend/rate-limit decisions.
-- An empty value trusts no proxy headers.
-- Do not use a wildcard, trust-all setting, or guessed proxy address.
+- `direct` uses the ASGI socket peer and ignores all forwarding headers. This is for local
+  development and tests.
+- `cloudflare` requires exactly one `CF-Connecting-IP` header, validates it as a single IP address,
+  and uses it. `X-Forwarded-For` is never consulted because Render appends to a caller-controlled
+  chain instead of replacing it. Duplicate or comma-separated header values are rejected.
+- Public Render traffic passes through Cloudflare, which writes and overwrites
+  `CF-Connecting-IP` on the request. The documented start command disables Uvicorn proxy-header
+  rewriting so spoofed `X-Forwarded-For` values cannot become `request.client`.
+- Leave `TRUSTED_PROXY_IPS` empty on Render unless the actual immediate peer network is
+  independently verified. The staging template leaves it empty. Do not use a wildcard or guessed
+  proxy address.
+- The resolved value is used for IP rate limiting, not for authentication. Do not expose OTP routes
+  until a deployed request proves the header is present and a spoofed `X-Forwarded-For` value is
+  ignored.
 
-Render's actual proxy-to-client behavior and the correct peer addresses have **not** been verified
-from this workspace. `TRUSTED_PROXY_IPS` is blank in the staging template. Do not expose OTP routes
-to the public internet with guessed proxy configuration.
+This resolver was verified locally with unit/API tests and a Uvicorn probe. The real Render header
+behavior and rate-limit persistence against Supabase remain **NOT TESTED**.
 
 ## 5. Email delivery
 
@@ -128,12 +150,16 @@ Resend transport facts from source:
 - HTTPS only, 10-second timeout, redirects rejected
 - Provider response bodies, API keys, and OTP values are not included in public errors
 - Supports both `REGISTRATION` and `INVITATION_ACCEPTANCE` OTP purposes
+- Outgoing verification and invitation subjects/bodies identify the product as `FormyJob`; the
+  sender display name should be `FormyJob`. The endpoint, environment variable names, and JWT claims
+  are unchanged
 - Free quota: owner-reported constraints are 100 messages/day and 3,000/month; quota exhaustion
   stops sending and is not automatically retried or upgraded
 
-The Resend sending domain is owner-reported as **PENDING**. No live email, OTP, or invitation has
-been sent from this workspace. Do not claim email delivery is ready until domain verification and a
-controlled delivery test succeed.
+The Resend sending domain is owner-reported as **PENDING**. R05C aligned the sender display name
+and email templates to `FormyJob`; domain verification and delivery testing remain owner actions.
+No live email, OTP, or invitation has been sent from this workspace. Do not claim email delivery is
+ready until domain verification and a controlled delivery test succeed.
 
 Render Free blocks outbound SMTP on ports 25/465/587, so Resend over HTTPS is the compatible path
 for the proposed free-tier staging setup. This does not make Resend delivery verified.
@@ -151,7 +177,25 @@ These are not normal runtime settings for the deployed web process:
 SUPER_ADMIN is never granted automatically. Bootstrap credentials must not be stored in source,
 documentation, shell history, screenshots, or the website.
 
-## 7. Landing page variables
+## 7. Backup workflow variables
+
+These are not read by the running web process. They belong only to the prepared GitHub Actions
+backup workflow in `.github/workflows/` and are documented further in
+[`../../scripts/backup/README.md`](../../scripts/backup/README.md).
+
+| Variable / secret | Purpose |
+|---|---|
+| `SUPABASE_BACKUP_DATABASE_URL` | Supabase session-pooler URL using the `postgresql://` scheme, `sslmode=verify-full`, and no `sslrootcert`; the CA is supplied separately. |
+| `SUPABASE_CA_CERT` | Supabase CA certificate PEM content, mounted into the `pg_dump` container. |
+| `AGE_PUBLIC_KEY` | Age recipient public key used to encrypt the dump before upload. |
+| `AGE_IDENTITY` | Age private identity, used only by the protected, manual restore-test environment. |
+| `BACKUP_RELEASE_TAG` | Workflow variable; defaults to `db-backups`. |
+| `RETENTION_BACKUPS` | Workflow variable; defaults to 14 dated backups. |
+
+The backup workflow is **prepared, not executed**. No real export, upload, checksum verification,
+decryption, or isolated restore has been performed.
+
+## 8. Landing page variables
 
 The landing page has **no environment variables**. It is static HTML, CSS, and vanilla JavaScript.
 It must never receive:
@@ -164,7 +208,7 @@ It must never receive:
 
 The public GitHub Pages repository must contain only `index.html` and `assets/`.
 
-## 8. Secret-handling checklist
+## 9. Secret-handling checklist
 
 - [ ] Values exist only in the hosting provider's secret store.
 - [ ] Repository files contain placeholders only.

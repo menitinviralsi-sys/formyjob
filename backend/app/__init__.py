@@ -1,1 +1,1 @@
-"""TUNTAS backend application package."""
+"""FormyJob backend application package."""

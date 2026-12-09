@@ -1,7 +1,8 @@
 # TUNTAS Deployment Runbook
 
 **Last updated:** 2026-12-04  
-**Execution status:** documentation only. No cloud resource was created, changed, or deployed by this
+**Execution status:** local source repair and backup/client-IP preparation only. No cloud resource,
+remote database, email domain, or Android staging artifact was created, changed, or deployed by this
 task. No live URL was verified.
 
 This runbook describes the manual steps for the proposed free-tier setup and the separate static
@@ -15,12 +16,13 @@ the website.
 |---|---|---|
 | Landing page source | IMPLEMENTED and locally VERIFIED; separate from this repository | 61/61 local checks, axe WCAG A/AA clean |
 | Landing page publication | Owner-reported published; NOT INDEPENDENTLY VERIFIED | Separate `menitinviralsi-sys.github.io` repository; no live check was performed by this workspace |
-| Backend source | IMPLEMENTED and unit VERIFIED | 32/32 unit tests, `compileall` clean, source Alembic head `c3e4f5a6b7c8` |
+| Backend source | IMPLEMENTED and locally VERIFIED | 155/155 tests on isolated PostgreSQL 19, `compileall` clean, source Alembic head `c3e4f5a6b7c8` |
+| Private GitHub application repository | **INCOMPLETE UPLOAD; REPAIR COMMIT PENDING PUSH** | Remote tree tracks 175 files versus 440 in the source package; `.gitignore` `app/` ignored canonical `backend/app/` and `android/app/`. A local repair commit restores the 440-file tree but has not been pushed. |
 | Render account | Owner-reported; no Web Service reported | Cannot verify account or service from this workspace |
 | Supabase project | Owner-reported healthy | No connection, SSL, network-policy, or migration check was performed from this workspace |
 | Resend domain | Owner-reported PENDING | No live email, OTP, or invitation delivery was tested |
-| Encrypted off-site backup | BLOCKED | Design only; no runner, destination, credential boundary, or restore test |
-| Trusted proxy / client IP | NOT TESTED | Render peer behavior and correct `TRUSTED_PROXY_IPS` values are unverified |
+| Encrypted off-site backup | PREPARED, NOT EXECUTED | Workflow/scripts and secret checklist exist; no export, upload, checksum verification, decryption, or restore test |
+| Client IP resolver | IMPLEMENTED and locally VERIFIED; remote behavior NOT TESTED | Cloudflare `CF-Connecting-IP` resolver, spoof tests, Uvicorn `--no-proxy-headers` probe; no deployed request |
 | Android staging artifact | NOT TESTED | No staging service URL exists; no staging APK was built |
 
 “Owner-reported” is not verification. Do not convert any row to VERIFIED without captured command
@@ -43,7 +45,7 @@ Before any execution step:
 From the repository root:
 
 ```powershell
-cd C:\Project\TUNTAS\backend
+Set-Location .\backend
 .\.venv\Scripts\python.exe -m pytest tests/unit -ra
 .\.venv\Scripts\python.exe -m compileall -q app tests
 .\.venv\Scripts\python.exe -m alembic -c alembic.ini heads
@@ -51,14 +53,33 @@ cd C:\Project\TUNTAS\backend
 
 Expected current source evidence:
 
-- Backend unit tests: 32 passed, 0 failed, one existing Starlette/httpx deprecation warning
+- Backend unit tests: 53 passed, 0 failed, one existing Starlette/httpx deprecation warning
+- Full backend suite against isolated PostgreSQL 19: 158 passed, 0 failed (migrated schema, not
+  `create_all`)
 - `compileall`: exit 0
 - Alembic source heads: `c3e4f5a6b7c8 (head)`
+
+The integration suite requires an isolated PostgreSQL 19 target at `127.0.0.1:5433`, database
+`TUNTAS_TEST`, user `tuntas_test`. A local Docker example is:
+
+```powershell
+docker run -d --name tuntas-phase-02e2-pg `
+  -e POSTGRES_USER=tuntas_test `
+  -e POSTGRES_PASSWORD=tuntas_test_local_only `
+  -e POSTGRES_DB=TUNTAS_TEST `
+  -p 127.0.0.1:5433:5432 postgres:19-alpine
+$env:DATABASE_URL='postgresql+psycopg://tuntas_test:tuntas_test_local_only@127.0.0.1:5433/TUNTAS_TEST'
+$env:TUNTAS_TEST_DATABASE_URL=$env:DATABASE_URL
+.\.venv\Scripts\python.exe -m alembic -c alembic.ini upgrade head
+.\.venv\Scripts\python.exe -m pytest -ra
+```
+
+Never point this procedure at a shared, staging, or production database.
 
 For the Android JVM suite:
 
 ```powershell
-cd C:\Project\TUNTAS\android
+Set-Location .\android
 .\gradlew.bat testDebugUnitTest --rerun-tasks --no-daemon --console=plain
 ```
 
@@ -156,19 +177,37 @@ compatible free path.
 **Current email status: NOT TESTED.** Domain verification is owner-reported as PENDING. No live
 message was sent by this task.
 
+# FormyJob Deployment Runbook
+
+This runbook describes the backend previously identified as TUNTAS. FormyJob is the current
+product-facing name. Compatibility identifiers and API contracts remain unchanged in R03B.
+
+The approved proposed domains are `formyjob.my.id`, `app.formyjob.my.id`, and
+`api.formyjob.my.id`; they are not assumed configured or verified by this document.
+
 ## 7. Render backend service
 
 Owner-reported state: a Render account exists, but no Web Service has been created.
+
+**Repository gate:** do not create the Render service against the current remote tree. The remote
+Git tree currently tracks only 175 files and omits `backend/app/`, `android/app/`, and one evidence
+README because `.gitignore` contained `app/`. A Render build from that commit installs a package with
+no FastAPI application. Push the local repair commit (or an equivalent commit with the corrected
+`.gitignore`) and verify that `backend/app/main.py` exists in the remote tree before connecting
+Render. A working local directory does not repair a missing Git-tracked file.
 
 Settings to use when explicitly authorized:
 
 | Setting | Value |
 |---|---|
+| Service name | `tuntas-api-staging` |
+| Repository | private application repository, branch `main` |
 | Root directory | `backend` |
 | Build command | `pip install .` |
-| Start command | `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Start command | `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers` |
 | Health check path | `/api/v1/health/ready` |
 | Environment | `APP_ENV=staging` |
+| Region | Singapore, if the owner confirms it is the nearest free region |
 | Python | 3.11 or newer; use the provider's supported runtime and record the exact version |
 | Persistent disk | None. Render Free has an ephemeral filesystem. |
 
@@ -177,15 +216,33 @@ Required secret configuration:
 - `DATABASE_URL` with verified TLS and the mounted CA path
 - `JWT_SECRET_KEY` (at least 32 characters)
 - `OTP_VERIFIER_PEPPER` (at least 32 characters)
-- `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS`
+- `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` only after the sending domain is verified
 - A Render secret file containing the Supabase CA certificate at the path used by
   `DATABASE_URL`
 - Pool sizing suitable for Free, for example `DATABASE_POOL_SIZE=2`,
   `DATABASE_MAX_OVERFLOW=0`, `DATABASE_POOL_TIMEOUT=15`
-- `TRUSTED_PROXY_IPS` only after the actual proxy behavior and peer addresses are verified
+- `CLIENT_IP_SOURCE=cloudflare`, `CLIENT_IP_HEADER=CF-Connecting-IP`,
+  `CLIENT_IP_REQUIRE_HEADER=true`
+- Leave `TRUSTED_PROXY_IPS` empty unless the actual immediate peer network is independently
+  verified
+
+`--no-proxy-headers` is mandatory in the start command. Render sets `FORWARDED_ALLOW_IPS=*` for
+Python services. A local Uvicorn probe confirmed that the default proxy-header handling replaces
+`request.client` with a caller-supplied `X-Forwarded-For` value, while `--no-proxy-headers` keeps the
+socket peer and leaves the `CF-Connecting-IP` header intact for the application resolver.
 
 Use the variable reference in [`ENVIRONMENT_VARIABLES.md`](./ENVIRONMENT_VARIABLES.md). Do not paste
 values into this runbook.
+
+After the first deploy, before enabling email:
+
+1. Confirm the deployed commit is the repaired commit, not `64df546`.
+2. Confirm `GET /openapi.json` lists the health, authentication, registration, matter, task,
+   follow-up, sync, and workspace routes.
+3. Confirm `/api/v1/health/live` and `/api/v1/health/ready` answer over HTTPS.
+4. Send a request with a forged `X-Forwarded-For` and a real `CF-Connecting-IP`, and confirm the
+   application rate-limits by the Cloudflare value. This can be observed through a controlled OTP
+   request only after the email gates in section 6 are resolved.
 
 Render Free service behavior to plan for:
 
@@ -201,54 +258,77 @@ Render Free service behavior to plan for:
 
 Do not run this section until:
 
-- the Supabase project and network/SSL settings are confirmed,
-- the backup gate in section 9 is resolved or explicitly waived by the owner under the project rules,
-- and a remote migration is explicitly approved.
+- the Supabase project, project-ref identity, pooler hostname, and TLS settings are confirmed,
+- a real encrypted backup has been uploaded and restored into an isolated database (section 9),
+- the starting revision has been read from the actual staging database,
+- and a remote migration is explicitly approved by the owner.
 
-Read-only inspection commands, once a safe connection exists:
+Read-only inspection commands, using a temporary shell that already contains the owner-controlled
+`DATABASE_URL` (never paste the value into a log or this document):
 
 ```powershell
-cd C:\Project\TUNTAS\backend
+Set-Location .\backend
 .\.venv\Scripts\python.exe -m alembic -c alembic.ini current
 .\.venv\Scripts\python.exe -m alembic -c alembic.ini heads
 ```
 
-Apply only with explicit approval:
+Record the exact `current` revision before applying anything. Apply only with explicit approval:
 
 ```powershell
 .\.venv\Scripts\python.exe -m alembic -c alembic.ini upgrade head
 ```
 
-Then verify `current` matches `heads` and record the output. Never run `alembic downgrade` against a
-remote database without a verified backup, an approved rollback plan, and explicit approval.
+Then verify `current` matches `heads`, record the output, and check the public table count. A fresh
+database starts with no `alembic_version` table and no application tables; that is different from a
+database that is already partially migrated. Never assume the starting state.
+
+Never run `alembic downgrade` against a remote database without a verified backup, an approved
+rollback plan, and explicit approval.
 
 **Current remote migration status: NOT TESTED.** No Supabase connection or migration was attempted.
 
 ## 9. Backup readiness — mandatory gate
 
 Supabase Free has no automatic backups or downloadable managed backups. The current project rule
-requires encrypted off-site backups, so deployment is **BLOCKED** until a compliant mechanism is
-approved.
+requires encrypted off-site backups, so deployment to a database that holds any data that must be
+preserved is **BLOCKED** until a real backup and isolated restore succeed.
 
-The documented design, not an implemented runner:
+Prepared implementation (not executed):
 
-1. Run `pg_dump` against the staging database over verified TLS using the approved connection.
-2. Encrypt the dump with an `age` recipient public key before it leaves the protected backup
-   workspace.
-3. Upload only the encrypted artifact to an owner-controlled private object-storage destination.
-4. Verify the uploaded artifact checksum and retain the agreed number of dated copies.
-5. Periodically decrypt and restore into a separate disposable test database — never over the
-   staging database.
+- `.github/workflows/database-backup.yml` runs daily at 02:17 UTC and on manual dispatch.
+- `scripts/backup/backup-supabase.sh` exports the `public` schema with
+  `pg_dump --format=custom --schema=public --no-owner --no-privileges` through the Supabase session
+  pooler, verifies `sslmode=verify-full`, encrypts with an `age` public key, writes a SHA-256
+  checksum, uploads both assets to a private GitHub Release, downloads the uploaded asset again, and
+  verifies the checksum before retention pruning.
+- `.github/workflows/database-restore-test.yml` is manual-only, requires the protected
+  `backup-restore` environment, and runs `scripts/backup/restore-supabase.sh` against an ephemeral
+  PostgreSQL 19 service container. The restore script refuses any host other than `127.0.0.1` or
+  `localhost`, checks the checksum before decryption, restores with `--clean --if-exists`, and
+  verifies the Alembic revision and public table count.
+- Default retention is 14 dated backups (28 assets including checksums).
+- The unencrypted dump is shredded after encryption and by the exit trap.
 
-Why it is blocked:
+Required secrets and the design rationale are in
+[`../../scripts/backup/README.md`](../../scripts/backup/README.md). The proposed destination is a
+private GitHub Release named `db-backups`; it is free but shares the GitHub account boundary with the
+source. Cloudflare R2 is an alternative only if the owner accepts its subscription checkout. No
+destination has been approved yet.
 
-- Render Free has no durable disk, shell, or scheduled one-off jobs for a reliable export.
-- Running `pg_dump` from an operator machine or separate CI runner would place a PostgreSQL
-  credential outside the backend secret configuration, which is not authorized.
-- No off-site storage account, encryption identity, retention policy, or restore test exists.
+Why the gate is still open:
 
-A manual snapshot, a local dump, or an untested procedure is **not** a backup. Do not add a paid
-backup service or claim automatic backups exist.
+- No real Supabase export has been performed, so session-pooler compatibility with `pg_dump` is
+  unverified.
+- No encrypted artifact has been uploaded, downloaded, checksum-verified, decrypted, or restored.
+- The age key pair, destination, and backup credential have not been created or approved.
+- Render Free itself cannot run the export: it has no durable disk, shell, or scheduled one-off
+  jobs.
+- A credential used by a separate CI runner is an additional credential boundary; it must be
+  read-only, dedicated to backup, and owner-approved.
+
+A manual snapshot, a local dump, or an untested workflow is **not** a backup. Until the workflow has
+produced a real artifact and the restore workflow has succeeded, the backup status remains
+**PREPARED, NOT EXECUTED** and the migration gate stays closed.
 
 ## 10. Health and smoke verification
 
@@ -266,6 +346,21 @@ Expected responses:
 - `/api/v1/health/ready` → `{"status":"ready"}` after a successful `SELECT 1`; otherwise HTTP 503
   with `{"detail":"Database is unavailable"}`
 
+Also verify:
+
+```powershell
+Invoke-WebRequest -Uri "$base/openapi.json" -Method Get | Select-Object StatusCode
+Invoke-WebRequest -Uri "$base/api/v1/health/ready" -Method Get -Headers @{
+  "CF-Connecting-IP" = "198.51.100.20"
+  "X-Forwarded-For" = "203.0.113.99"
+} | Select-Object StatusCode
+```
+
+Directly setting `CF-Connecting-IP` from an operator machine does not prove Render or Cloudflare
+behavior. A real deployed request must originate through the public hostname. Confirm from the
+response and rate-limit behavior that the forged `X-Forwarded-For` was not used. Do not enable live
+OTP delivery for this probe.
+
 A local health check is not remote deployment evidence. A cold start may delay the first response.
 Record the timestamp, HTTP status, response body, and service revision. Do not treat a Render
 dashboard “Live” badge alone as application verification.
@@ -276,7 +371,7 @@ Do not build a staging APK until a real HTTPS Render hostname exists and deploym
 The opt-in build command from the existing Android configuration is:
 
 ```powershell
-cd C:\Project\TUNTAS\android
+Set-Location .\android
 .\gradlew.bat :app:assembleDebug --no-configuration-cache --console=plain `
   -PtuntasStagingBuild=true `
   -PTUNTAS_API_BASE_URL=https://<render-service>.onrender.com/api/v1/
@@ -311,10 +406,16 @@ For each step, record:
 - Provider, resource ID/name, plan, and region
 - Exact command or console action (without secrets)
 - Exit code and sanitized output
-- HTTP status and response body for health checks
-- Migration revision before and after
-- Deployed revision/commit, if Git is available
+- HTTP status and response body for health checks and OpenAPI
+- The resolved client IP behavior for the real and spoofed headers, with secrets redacted
+- Migration revision before and after, plus the public table count
+- Deployed revision/commit, and the tracked-file count of the remote tree
+- Backup asset name, encrypted size, SHA-256, upload/download result, restore revision, and restored
+  table count; never the dump contents
+- Android package identity, APK SHA-256, install result, and a sanitized request/response proving
+  staging connectivity
 - Rollback decision and result
 
 Until that evidence exists, the corresponding status remains **NOT TESTED** or **BLOCKED**, not
-VERIFIED or LIVE.
+VERIFIED or LIVE. Do not record a successful backup from a workflow that has not produced and
+restored a real artifact.

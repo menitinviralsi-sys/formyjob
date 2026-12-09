@@ -7,6 +7,7 @@ from secrets import randbelow
 from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -87,27 +88,23 @@ def _identifier_hash(identifier_type: str, action_type: str, value: str) -> str:
     ).hexdigest()
 
 
-def _consume_identifier_limit(
+OTP_EMAIL_LIMIT = 10
+OTP_IP_LIMIT = 20
+OTP_LIMIT_WINDOW = timedelta(minutes=15)
+OTP_LIMIT_BLOCK = timedelta(minutes=15)
+
+
+def _ensure_identifier_limit_row(
     session: Session,
     *,
+    identifier_hash: str,
     identifier_type: str,
-    identifier_value: str,
     action_type: str,
     now: datetime,
-    limit: int,
 ) -> None:
-    identifier_hash = _identifier_hash(
-        identifier_type,
-        action_type,
-        identifier_value,
-    )
-    row = session.scalar(
-        select(OtpIdentifierLimit)
-        .where(OtpIdentifierLimit.identifier_hash == identifier_hash)
-        .with_for_update()
-    )
-    if row is None:
-        row = OtpIdentifierLimit(
+    statement = (
+        postgresql_insert(OtpIdentifierLimit)
+        .values(
             identifier_hash=identifier_hash,
             identifier_type=identifier_type,
             action_type=action_type,
@@ -116,30 +113,93 @@ def _consume_identifier_limit(
             verification_count=0,
             updated_at=now,
         )
-        session.add(row)
-        session.flush()
+        .on_conflict_do_nothing(index_elements=[OtpIdentifierLimit.identifier_hash])
+    )
+    session.execute(statement)
+
+
+def _consume_identifier_limit(
+    session: Session,
+    *,
+    identifier_type: str,
+    identifier_value: str,
+    action_type: str,
+    now: datetime,
+    limit: int,
+) -> bool:
+    identifier_hash = _identifier_hash(
+        identifier_type,
+        action_type,
+        identifier_value,
+    )
+    _ensure_identifier_limit_row(
+        session,
+        identifier_hash=identifier_hash,
+        identifier_type=identifier_type,
+        action_type=action_type,
+        now=now,
+    )
+    row = session.scalar(
+        select(OtpIdentifierLimit)
+        .where(OtpIdentifierLimit.identifier_hash == identifier_hash)
+        .with_for_update()
+    )
+    if row is None:
+        raise RuntimeError("OTP identifier limit row is unavailable")
     if row.blocked_until is not None and row.blocked_until > now:
-        raise OtpAttemptLimit("Rate limit has been reached")
+        return False
     if row.blocked_until is not None and row.blocked_until <= now:
         row.blocked_until = None
         row.window_started_at = now
         row.request_count = 0
         row.verification_count = 0
-    if now - row.window_started_at >= timedelta(minutes=15):
+    if now - row.window_started_at >= OTP_LIMIT_WINDOW:
         row.window_started_at = now
         row.request_count = 0
         row.verification_count = 0
     if action_type == "REQUEST":
         row.request_count += 1
         if row.request_count > limit:
-            row.blocked_until = now + timedelta(minutes=15)
-            raise OtpAttemptLimit("Rate limit has been reached")
+            row.blocked_until = now + OTP_LIMIT_BLOCK
+            row.updated_at = now
+            return False
     else:
         row.verification_count += 1
         if row.verification_count > limit:
-            row.blocked_until = now + timedelta(minutes=15)
-            raise OtpAttemptLimit("Rate limit has been reached")
+            row.blocked_until = now + OTP_LIMIT_BLOCK
+            row.updated_at = now
+            return False
     row.updated_at = now
+    return True
+
+
+def _consume_otp_limits(
+    session: Session,
+    *,
+    email_normalized: str,
+    source_ip: str | None,
+    action_type: str,
+    now: datetime,
+) -> bool:
+    if not _consume_identifier_limit(
+        session,
+        identifier_type="EMAIL",
+        identifier_value=email_normalized,
+        action_type=action_type,
+        now=now,
+        limit=OTP_EMAIL_LIMIT,
+    ):
+        return False
+    if source_ip and not _consume_identifier_limit(
+        session,
+        identifier_type="IP",
+        identifier_value=source_ip,
+        action_type=action_type,
+        now=now,
+        limit=OTP_IP_LIMIT,
+    ):
+        return False
+    return True
 
 
 def request_registration_otp(
@@ -159,24 +219,16 @@ def request_registration_otp(
     )
 
     with session_factory() as session:
-        with session.begin():
-            _consume_identifier_limit(
+        try:
+            if not _consume_otp_limits(
                 session,
-                identifier_type="EMAIL",
-                identifier_value=normalized,
+                email_normalized=normalized,
+                source_ip=source_ip,
                 action_type="REQUEST",
                 now=now,
-                limit=10,
-            )
-            if source_ip:
-                _consume_identifier_limit(
-                    session,
-                    identifier_type="IP",
-                    identifier_value=source_ip,
-                    action_type="REQUEST",
-                    now=now,
-                    limit=20,
-                )
+            ):
+                session.commit()
+                raise OtpAttemptLimit("Rate limit has been reached")
             active = session.scalars(
                 select(RegistrationOtpChallenge)
                 .where(
@@ -190,6 +242,7 @@ def request_registration_otp(
                 if active.last_sent_at + timedelta(
                     seconds=settings.registration_otp_resend_cooldown_seconds
                 ) > now:
+                    session.commit()
                     raise OtpResendCooldown(
                         "Please wait before requesting another verification code"
                     )
@@ -219,7 +272,10 @@ def request_registration_otp(
                 updated_at=now,
             )
             session.add(challenge)
-            session.flush()
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
 
     try:
         sender.send_otp(
@@ -244,24 +300,16 @@ def verify_registration_otp(
     normalized = normalize_email(email)
     now = datetime.now(timezone.utc)
     with session_factory() as session:
-        with session.begin():
-            _consume_identifier_limit(
+        try:
+            if not _consume_otp_limits(
                 session,
-                identifier_type="EMAIL",
-                identifier_value=normalized,
+                email_normalized=normalized,
+                source_ip=source_ip,
                 action_type="VERIFY",
                 now=now,
-                limit=10,
-            )
-            if source_ip:
-                _consume_identifier_limit(
-                    session,
-                    identifier_type="IP",
-                    identifier_value=source_ip,
-                    action_type="VERIFY",
-                    now=now,
-                    limit=20,
-                )
+            ):
+                session.commit()
+                raise OtpAttemptLimit("Rate limit has been reached")
             challenge = session.scalars(
                 select(RegistrationOtpChallenge)
                 .where(
@@ -272,23 +320,28 @@ def verify_registration_otp(
                 .with_for_update()
             ).first()
             if challenge is None:
+                session.commit()
                 raise OtpInvalid("Invalid verification code")
             if challenge.expires_at <= now:
                 challenge.status = "EXPIRED"
                 challenge.updated_at = now
+                session.commit()
                 raise OtpExpired("Verification code has expired")
             if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                 challenge.status = "INVALIDATED"
                 challenge.invalidated_at = now
                 challenge.updated_at = now
+                session.commit()
                 raise OtpAttemptLimit("Verification attempt limit reached")
 
             if challenge.purpose != "REGISTRATION":
+                session.commit()
                 raise OtpInvalid("Invalid verification purpose")
             if challenge.verifier_key_version != 1:
                 challenge.status = "INVALIDATED"
                 challenge.invalidated_at = now
                 challenge.updated_at = now
+                session.commit()
                 raise OtpInvalid("Verification key is no longer valid")
             candidate = _otp_verifier(
                 settings,
@@ -303,11 +356,16 @@ def verify_registration_otp(
                 if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                     challenge.status = "INVALIDATED"
                     challenge.invalidated_at = now
+                session.commit()
                 raise OtpInvalid("Invalid verification code")
 
             challenge.status = "VERIFIED"
             challenge.verified_at = now
             challenge.updated_at = now
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
 
 
 def request_invitation_otp(
@@ -327,24 +385,16 @@ def request_invitation_otp(
     )
 
     with session_factory() as session:
-        with session.begin():
-            _consume_identifier_limit(
+        try:
+            if not _consume_otp_limits(
                 session,
-                identifier_type="EMAIL",
-                identifier_value=normalized,
+                email_normalized=normalized,
+                source_ip=source_ip,
                 action_type="REQUEST",
                 now=now,
-                limit=10,
-            )
-            if source_ip:
-                _consume_identifier_limit(
-                    session,
-                    identifier_type="IP",
-                    identifier_value=source_ip,
-                    action_type="REQUEST",
-                    now=now,
-                    limit=20,
-                )
+            ):
+                session.commit()
+                raise OtpAttemptLimit("Rate limit has been reached")
             invitation = session.scalar(
                 select(UserInvitation).where(
                     UserInvitation.email_normalized == normalized,
@@ -353,6 +403,7 @@ def request_invitation_otp(
                 ).with_for_update()
             )
             if invitation is None:
+                session.commit()
                 return
             active = session.scalar(
                 select(RegistrationOtpChallenge)
@@ -368,6 +419,7 @@ def request_invitation_otp(
                 if active.last_sent_at + timedelta(
                     seconds=settings.registration_otp_resend_cooldown_seconds
                 ) > now:
+                    session.commit()
                     raise OtpResendCooldown(
                         "Please wait before requesting another verification code"
                     )
@@ -396,7 +448,10 @@ def request_invitation_otp(
                 updated_at=now,
             )
             session.add(challenge)
-            session.flush()
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
     try:
         sender.send_otp(
             email=normalized,
@@ -421,24 +476,16 @@ def verify_invitation_otp(
     now = datetime.now(timezone.utc)
     grant_id = uuid4()
     with session_factory() as session:
-        with session.begin():
-            _consume_identifier_limit(
+        try:
+            if not _consume_otp_limits(
                 session,
-                identifier_type="EMAIL",
-                identifier_value=normalized,
+                email_normalized=normalized,
+                source_ip=source_ip,
                 action_type="VERIFY",
                 now=now,
-                limit=10,
-            )
-            if source_ip:
-                _consume_identifier_limit(
-                    session,
-                    identifier_type="IP",
-                    identifier_value=source_ip,
-                    action_type="VERIFY",
-                    now=now,
-                    limit=20,
-                )
+            ):
+                session.commit()
+                raise OtpAttemptLimit("Rate limit has been reached")
             challenge = session.scalar(
                 select(RegistrationOtpChallenge)
                 .where(
@@ -450,15 +497,24 @@ def verify_invitation_otp(
                 .with_for_update()
             )
             if challenge is None:
+                session.commit()
                 raise OtpInvalid("Invalid verification code")
             if challenge.expires_at <= now:
                 challenge.status = "EXPIRED"
                 challenge.updated_at = now
+                session.commit()
                 raise OtpExpired("Verification code has expired")
+            if challenge.failed_attempts >= settings.registration_otp_max_attempts:
+                challenge.status = "INVALIDATED"
+                challenge.invalidated_at = now
+                challenge.updated_at = now
+                session.commit()
+                raise OtpAttemptLimit("Verification attempt limit reached")
             if challenge.verifier_key_version != 1:
                 challenge.status = "INVALIDATED"
                 challenge.invalidated_at = now
                 challenge.updated_at = now
+                session.commit()
                 raise OtpInvalid("Verification key is no longer valid")
             candidate = _otp_verifier(
                 settings,
@@ -473,6 +529,7 @@ def verify_invitation_otp(
                 if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                     challenge.status = "INVALIDATED"
                     challenge.invalidated_at = now
+                session.commit()
                 raise OtpInvalid("Invalid verification code")
             challenge.status = "VERIFIED"
             challenge.verified_at = now
@@ -486,6 +543,10 @@ def verify_invitation_otp(
                 created_at=now,
             )
             session.add(grant)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
     return grant_id
 
 
