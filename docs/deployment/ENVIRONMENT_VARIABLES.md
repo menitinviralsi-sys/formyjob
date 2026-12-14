@@ -1,9 +1,10 @@
 # FormyJob Environment Variables
 
-FormyJob was previously identified as TUNTAS. This reference preserves existing environment
-variable names and compatibility values; only presentation branding may change in this phase.
+FormyJob was previously identified as TUNTAS. This reference documents the current backend and
+deployment environment configuration. Resend integration has been replaced by Cloudflare Email
+Sending; the existing sender address setting remains unchanged.
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-14
 **Scope:** backend staging/production configuration and the separate public landing page.  
 **Rule:** this document lists variable names and functions only. It never contains a real secret,
 token, password, API key, connection string, or account identifier.
@@ -128,9 +129,9 @@ behavior and rate-limit persistence against Supabase remain **NOT TESTED**.
 
 | Variable | Required | Function and constraints |
 |---|---|---|
-| `EMAIL_PROVIDER` | No | `smtp` or `resend`. Default: `smtp`. |
-| `EMAIL_FROM_ADDRESS` | Required for Resend in staging/production | Sender identity used by Resend. Must use a domain verified in Resend. |
-| `RESEND_API_KEY` | Required for Resend in staging/production | Resend API key. Used only by the backend; never in the website or Android app. |
+| `EMAIL_PROVIDER` | No | `smtp` or `cloudflare`. Default: `smtp`. |
+| `EMAIL_FROM_ADDRESS` | Required for Cloudflare in staging/production | Sender value sent unchanged to Cloudflare. Configure a valid sender for the Cloudflare account; the application does not replace or rewrite it. |
+| `CLOUDFLARE_API_TOKEN` | Required for Cloudflare in staging/production | Cloudflare API token with Email Sending: Edit permission. Secret, read only by the backend; never put it in the website or Android app. |
 | `SMTP_HOST` | Required for SMTP in staging/production | SMTP server hostname. |
 | `SMTP_PORT` | No | SMTP port. Default: `587`; range 1–65535. |
 | `SMTP_USERNAME` | Required for SMTP in staging/production | Authenticated SMTP username. |
@@ -140,29 +141,23 @@ behavior and rate-limit persistence against Supabase remain **NOT TESTED**.
 
 Staging/production fail-closed rules:
 
-- With `EMAIL_PROVIDER=resend`, both `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` are required.
+- With `EMAIL_PROVIDER=cloudflare`, both `CLOUDFLARE_API_TOKEN` and `EMAIL_FROM_ADDRESS` are required.
 - With `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
   `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS=true` are required.
 
-Resend transport facts from source:
+Cloudflare transport facts from source:
 
-- Fixed endpoint: `https://api.resend.com/emails`
-- HTTPS only, 10-second timeout, redirects rejected
-- Provider response bodies, API keys, and OTP values are not included in public errors
+- Fixed endpoint: `https://api.cloudflare.com/client/v4/accounts/010c2101260bc3e621c5604a4d364c63/email/sending/send`
+- HTTPS POST with Bearer authentication, JSON payload, 10-second timeout, and redirects rejected
+- The response must have `success: true` and a message ID; HTTP failures and provider-reported failures are rejected
+- Provider response bodies, API tokens, recipient addresses, and OTP values are not logged or included in public errors
 - Supports both `REGISTRATION` and `INVITATION_ACCEPTANCE` OTP purposes
 - Outgoing verification and invitation subjects/bodies identify the product as `FormyJob`; the
-  sender display name should be `FormyJob`. The endpoint, environment variable names, and JWT claims
-  are unchanged
-- Free quota: owner-reported constraints are 100 messages/day and 3,000/month; quota exhaustion
-  stops sending and is not automatically retried or upgraded
+  configured sender value is passed through unchanged.
 
-The Resend sending domain is owner-reported as **PENDING**. R05C aligned the sender display name
-and email templates to `FormyJob`; domain verification and delivery testing remain owner actions.
-No live email, OTP, or invitation has been sent from this workspace. Do not claim email delivery is
-ready until domain verification and a controlled delivery test succeed.
-
-Render Free blocks outbound SMTP on ports 25/465/587, so Resend over HTTPS is the compatible path
-for the proposed free-tier staging setup. This does not make Resend delivery verified.
+The Cloudflare account token, sender/domain configuration, and live delivery have not been verified
+from this workspace. Unit tests use mocks and do not send real email. Do not claim email delivery is
+ready until a controlled deployment test succeeds.
 
 ## 6. Bootstrap and test-only variables
 
@@ -212,7 +207,7 @@ It must never receive:
 
 - `DATABASE_URL`, database passwords, or CA paths
 - `JWT_SECRET_KEY` or `OTP_VERIFIER_PEPPER`
-- `RESEND_API_KEY` or SMTP credentials
+- `CLOUDFLARE_API_TOKEN` or SMTP credentials
 - Supabase service-role keys or project secrets
 - Any backend, Render, or provider token
 

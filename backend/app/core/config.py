@@ -86,9 +86,9 @@ class Settings(BaseSettings):
     client_ip_header: str = "CF-Connecting-IP"
     client_ip_require_header: bool = False
     trusted_proxy_ips: str = Field(default="")
-    email_provider: Literal["smtp", "resend"] = "smtp"
+    email_provider: Literal["smtp", "cloudflare"] = "smtp"
     email_from_address: str | None = None
-    resend_api_key: str | None = Field(default=None, repr=False)
+    cloudflare_api_token: str | None = Field(default=None, repr=False)
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_username: str | None = None
@@ -127,10 +127,11 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "CLIENT_IP_REQUIRE_HEADER must be true in staging and production"
                 )
-            if self.email_provider == "resend":
-                if not self.resend_api_key or not self.email_from_address:
+            if self.email_provider == "cloudflare":
+                if not self.cloudflare_api_token or not self.email_from_address:
                     raise ValueError(
-                        "RESEND_API_KEY and EMAIL_FROM_ADDRESS are required for Resend"
+                        "CLOUDFLARE_API_TOKEN and EMAIL_FROM_ADDRESS are required "
+                        "for Cloudflare email"
                     )
             elif (
                 not self.smtp_host

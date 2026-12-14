@@ -46,3 +46,25 @@ def test_registration_otp_request_rejects_malformed_cloudflare_header():
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Client identity could not be verified"}
+
+
+def test_registration_otp_request_returns_503_when_email_provider_is_unconfigured():
+    settings = Settings(
+        database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+        app_env="test",
+        client_ip_source="cloudflare",
+        client_ip_require_header=True,
+        email_provider="cloudflare",
+        email_from_address="FormyJob <no-reply@example.test>",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/v1/registration/otp/request",
+        json={"email": "client-ip-test@example.com"},
+        headers={"CF-Connecting-IP": "198.51.100.20"},
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Email service is unavailable"}

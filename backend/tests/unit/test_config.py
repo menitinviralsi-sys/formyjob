@@ -49,11 +49,11 @@ def test_settings_repr_hides_database_and_email_credentials():
     settings = Settings(
         database_url="postgresql+psycopg://tuntas:db-secret@127.0.0.1:5432/tuntas",
         app_env="test",
-        resend_api_key="resend-secret",
+        cloudflare_api_token="cloudflare-secret",
     )
 
     assert "db-secret" not in repr(settings)
-    assert "resend-secret" not in repr(settings)
+    assert "cloudflare-secret" not in repr(settings)
 
 
 def test_settings_reads_optional_frontend_url():
@@ -107,7 +107,7 @@ def test_staging_rejects_short_jwt_secret_without_echoing_value(monkeypatch):
     assert "short-secret-value" not in str(error.value)
 
 
-def test_staging_accepts_verified_tls_and_resend_configuration(
+def test_staging_accepts_verified_tls_and_cloudflare_configuration(
     monkeypatch, tmp_path, caplog
 ):
     from sqlalchemy.engine import make_url
@@ -131,8 +131,8 @@ def test_staging_accepts_verified_tls_and_resend_configuration(
     monkeypatch.setenv("APP_ENV", "staging")
     monkeypatch.setenv("JWT_SECRET_KEY", "j" * 32)
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
-    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
-    monkeypatch.setenv("RESEND_API_KEY", "test-only-resend-key")
+    monkeypatch.setenv("EMAIL_PROVIDER", "cloudflare")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-only-cloudflare-token")
     monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
     monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
     monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "true")
@@ -200,8 +200,8 @@ def test_staging_rejects_database_url_without_verified_tls(monkeypatch):
     monkeypatch.setenv("APP_ENV", "staging")
     monkeypatch.setenv("JWT_SECRET_KEY", "j" * 32)
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
-    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
-    monkeypatch.setenv("RESEND_API_KEY", "test-only-resend-key")
+    monkeypatch.setenv("EMAIL_PROVIDER", "cloudflare")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-only-cloudflare-token")
     monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
     with pytest.raises(ValidationError, match="sslmode=verify-full"):
         Settings()
@@ -227,8 +227,8 @@ def _set_staging_base(monkeypatch, tmp_path):
     monkeypatch.setenv("APP_ENV", "staging")
     monkeypatch.setenv("JWT_SECRET_KEY", "j" * 32)
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
-    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
-    monkeypatch.setenv("RESEND_API_KEY", "test-only-resend-key")
+    monkeypatch.setenv("EMAIL_PROVIDER", "cloudflare")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-only-cloudflare-token")
     monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
 
 
@@ -272,7 +272,7 @@ def test_client_ip_header_is_normalized(monkeypatch):
     assert settings.client_ip_header == "CF-Connecting-IP"
 
 
-def test_staging_rejects_resend_without_sender_configuration(monkeypatch, tmp_path):
+def test_staging_rejects_cloudflare_without_token_configuration(monkeypatch, tmp_path):
     from sqlalchemy.engine import make_url
 
     ca_certificate = tmp_path / "supabase-ca.crt"
@@ -292,10 +292,10 @@ def test_staging_rejects_resend_without_sender_configuration(monkeypatch, tmp_pa
     monkeypatch.setenv("APP_ENV", "staging")
     monkeypatch.setenv("JWT_SECRET_KEY", "j" * 32)
     monkeypatch.setenv("OTP_VERIFIER_PEPPER", "p" * 32)
-    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
-    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("EMAIL_PROVIDER", "cloudflare")
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
     monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
     monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
     monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "true")
-    with pytest.raises(ValidationError, match="RESEND_API_KEY"):
+    with pytest.raises(ValidationError, match="CLOUDFLARE_API_TOKEN"):
         Settings()

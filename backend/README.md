@@ -114,11 +114,10 @@ validation errors hide supplied values.
 `.env` or replace the placeholders with real secrets in the repository. For the proposed Render
 Free + Supabase Free setup:
 
-- Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `EMAIL_FROM_ADDRESS` in Render's secret
-  configuration. Use `FormyJob <no-reply@verified-domain>` as the sender identity; verification and
-  invitation emails identify the product as FormyJob. Resend requires a verified sending domain. Its
-  free quota is 100 messages/day and 3,000/month; sends stop at quota rather than being retried or
-  upgraded automatically.
+- Set `EMAIL_PROVIDER=cloudflare`, `CLOUDFLARE_API_TOKEN`, and the existing
+  `EMAIL_FROM_ADDRESS` in Render's environment configuration. Store the token as a secret and grant
+  the Cloudflare Email Sending edit permission. The API uses the configured sender value without
+  rewriting it. Verify the sender/domain in Cloudflare before a controlled live delivery test.
 - Use the Supabase shared **session** pooler for Render's IPv4 egress. Keep the database password
   only in Render's `DATABASE_URL` secret, include `sslmode=verify-full` and the Supabase CA
   certificate path, and enable database SSL enforcement in Supabase before connecting.
@@ -134,8 +133,9 @@ Free + Supabase Free setup:
 
 The application fails configuration validation in staging/production unless the PostgreSQL URL
 uses `sslmode=verify-full` with an existing CA certificate, the deployment secrets are present,
-and the selected email provider is fully configured. `create_email_sender` routes Resend through
-HTTPS and never includes provider response bodies or credentials in its public error message.
+and the selected email provider is fully configured. `create_email_sender` routes Cloudflare
+through its fixed HTTPS API endpoint with a 10-second timeout, rejects redirects, and does not
+log provider response bodies or credentials.
 `REGISTRATION` and `INVITATION_ACCEPTANCE` OTP purposes are both supported; OTP lifetime,
 attempt limits, cooldowns, purpose separation, and verification grants remain in the existing
 registration service.
@@ -187,6 +187,7 @@ Organization hierarchy endpoints and invitation types:
 - `organization_position` and `reports_to_user_id` are workspace membership fields.
 - Existing memberships without reliable mapping remain `LEGACY` rather than guessed.
 
-Configure SMTP through environment variables listed in `.env.example`. If SMTP is not configured,
-OTP and invitation sends fail closed with an unavailable-email-service error. Automated tests use
-a fake sender and must not display or log OTP values.
+Configure `EMAIL_PROVIDER` and the matching Cloudflare or SMTP variables listed in `.env.example`.
+If the selected provider is not configured, OTP and invitation sends fail closed with an
+unavailable-email-service error. Automated tests use mock senders and must not display or log OTP
+values.
