@@ -15,6 +15,7 @@ from app.services.email import (
     EmailDeliveryError,
     ResendEmailSender,
     SmtpEmailSender,
+    _sanitize_resend_diagnostic,
     create_email_sender,
 )
 
@@ -77,6 +78,39 @@ def _resend_settings(
         email_from_address="FormyJob <no-reply@formyjob.my.id>",
         resend_api_key=api_key,
     )
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Cloudflare access denied by edge policy.",
+        "error code: 1015",
+        "Cloudflare edge-tokenization policy; access token handling",
+    ],
+)
+def test_resend_sanitizer_preserves_cloudflare_error_text(message):
+    assert _sanitize_resend_diagnostic(message) == message
+
+
+def test_resend_sanitizer_redacts_credentials_and_personal_data():
+    message = (
+        "api_key=hidden-api-key Authorization: Bearer hidden-bearer "
+        "access_token=hidden-access-token password=hidden-password "
+        "otp=12345678 person@example.test 192.0.2.10"
+    )
+
+    sanitized = _sanitize_resend_diagnostic(message)
+
+    for sensitive_value in (
+        "hidden-api-key",
+        "hidden-bearer",
+        "hidden-access-token",
+        "hidden-password",
+        "12345678",
+        "person@example.test",
+        "192.0.2.10",
+    ):
+        assert sensitive_value not in sanitized
 
 
 @pytest.mark.parametrize(
@@ -366,10 +400,12 @@ def test_resend_sender_logs_sanitized_text_plain_403_excerpt_up_to_1000_chars(
     headers = Message()
     headers["Server"] = "cloudflare"
     headers["Content-Type"] = "text/plain; charset=UTF-8"
-    headers["CF-Ray"] = "a69c9b91ebb2fdfa-SIN"
+    headers["CF-Ray"] = "a69efb6aef135739-SIN"
     provider_body = _ReadCountingBody(
-        b"Cloudflare access denied. Authorization: Bearer "
-        b"re_test-resend-secret-123. Recipient invitee@example.test; "
+        b"Cloudflare access denied. error code: 1015; "
+        b"edge-tokenization policy. Authorization: Bearer "
+        b"re_test-resend-secret-123. access_token=opaque-access-token; "
+        b"password=temporary-password. Recipient invitee@example.test; "
         b"otp=12345678; source=192.0.2.10. "
         + b"detail " * 200
     )
@@ -393,12 +429,16 @@ def test_resend_sender_logs_sanitized_text_plain_403_excerpt_up_to_1000_chars(
     assert "http_status=403" in caplog.text
     assert "response_server=cloudflare" in caplog.text
     assert "response_content_type=text/plain; charset=UTF-8" in caplog.text
-    assert "response_cf_ray=a69c9b91ebb2fdfa-SIN" in caplog.text
+    assert "response_cf_ray=a69efb6aef135739-SIN" in caplog.text
     assert "response_format=text" in caplog.text
     assert "Cloudflare access denied" in caplog.text
+    assert "error code: 1015" in caplog.text
+    assert "edge-tokenization policy" in caplog.text
     assert "Authorization" not in caplog.text
     assert "Bearer " not in caplog.text
     assert "re_test-resend-secret-123" not in caplog.text
+    assert "opaque-access-token" not in caplog.text
+    assert "temporary-password" not in caplog.text
     assert "invitee@example.test" not in caplog.text
     assert "12345678" not in caplog.text
     assert "192.0.2.10" not in caplog.text

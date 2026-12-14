@@ -33,9 +33,11 @@ _RESEND_SENSITIVE_PATTERNS = (
     ),
     (
         re.compile(
-            r"""(?i)(?:["']?authorization["']?\s*[:=]|authorization\s+|["']?"""
-            r"""(?:api[_ -]?key|api[_ -]?secret|access[_ -]?token|"""
-            r"""refresh[_ -]?token|token|password|secret|otp|code)["']?\s*[:=])"""
+            r"""(?i)["']?(?:authorization|api[_ -]?key|api[_ -]?secret|"""
+            r"""access[_ -]?token|"""
+            r"""refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|"""
+            r"""token|password|secret|credential(?:s)?|otp(?:[_ -]?code)?|"""
+            r"""verification[_ -]?code|one[_ -]?time[_ -]?code)["']?\s*[:=]"""
             r"""\s*(?:Bearer\s+)?["']?[^"',\s;}{]+["']?"""
         ),
         "[redacted-secret]",
