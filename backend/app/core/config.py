@@ -1,4 +1,6 @@
 import ipaddress
+import logging
+import stat
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -6,6 +8,46 @@ from typing import Literal
 from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
+
+
+logger = logging.getLogger(__name__)
+
+
+def _log_ca_certificate_diagnostics(ca_certificate: str | None) -> None:
+    path = Path(ca_certificate) if ca_certificate else None
+    exists = False
+    regular_file = False
+    readable = False
+    size_bytes: int | None = None
+    inspection_error: str | None = None
+
+    if path is not None:
+        try:
+            metadata = path.stat()
+        except OSError as exc:
+            inspection_error = type(exc).__name__
+        else:
+            exists = True
+            regular_file = stat.S_ISREG(metadata.st_mode)
+            if regular_file:
+                size_bytes = metadata.st_size
+                try:
+                    with path.open("rb"):
+                        readable = True
+                except OSError as exc:
+                    inspection_error = type(exc).__name__
+
+    logger.warning(
+        "DATABASE_URL CA diagnostic: sslrootcert_found=%s path=%s exists=%s "
+        "regular_file=%s readable=%s size_bytes=%s inspection_error=%s",
+        path is not None,
+        str(path) if path is not None else "<missing>",
+        exists,
+        regular_file,
+        readable,
+        size_bytes,
+        inspection_error or "none",
+    )
 
 
 class Settings(BaseSettings):
@@ -72,6 +114,7 @@ class Settings(BaseSettings):
                     "DATABASE_URL must use sslmode=verify-full in staging and production"
                 )
             ca_certificate = database_url.query.get("sslrootcert")
+            _log_ca_certificate_diagnostics(ca_certificate)
             if not ca_certificate or not Path(ca_certificate).is_file():
                 raise ValueError(
                     "DATABASE_URL must reference an available PostgreSQL CA certificate"

@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 from pydantic import ValidationError
 
@@ -105,7 +107,9 @@ def test_staging_rejects_short_jwt_secret_without_echoing_value(monkeypatch):
     assert "short-secret-value" not in str(error.value)
 
 
-def test_staging_accepts_verified_tls_and_resend_configuration(monkeypatch, tmp_path):
+def test_staging_accepts_verified_tls_and_resend_configuration(
+    monkeypatch, tmp_path, caplog
+):
     from sqlalchemy.engine import make_url
 
     from app.db.session import create_database_engine
@@ -133,13 +137,59 @@ def test_staging_accepts_verified_tls_and_resend_configuration(monkeypatch, tmp_
     monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
     monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "true")
     monkeypatch.setenv("DATABASE_ECHO", "true")
-    settings = Settings()
+    with caplog.at_level(logging.WARNING, logger="app.core.config"):
+        settings = Settings()
     engine = create_database_engine(settings)
     try:
         assert settings.app_env == "staging"
         assert engine.echo is False
     finally:
         engine.dispose()
+    assert "sslrootcert_found=True" in caplog.text
+    assert f"path={ca_certificate}" in caplog.text
+    assert "exists=True" in caplog.text
+    assert "regular_file=True" in caplog.text
+    assert "readable=True" in caplog.text
+    assert f"size_bytes={ca_certificate.stat().st_size}" in caplog.text
+    assert "test-only-certificate" not in caplog.text
+
+
+@pytest.mark.parametrize("include_ca_path", [False, True])
+def test_staging_logs_ca_diagnostics_before_rejecting_missing_certificate(
+    monkeypatch, tmp_path, caplog, include_ca_path
+):
+    from sqlalchemy.engine import make_url
+
+    _set_staging_base(monkeypatch, tmp_path)
+    monkeypatch.setenv("CLIENT_IP_SOURCE", "cloudflare")
+    monkeypatch.setenv("CLIENT_IP_REQUIRE_HEADER", "true")
+
+    query = {"sslmode": "verify-full"}
+    missing_ca_path = tmp_path / "missing-supabase-ca.crt"
+    if include_ca_path:
+        query["sslrootcert"] = str(missing_ca_path)
+    database_url = make_url(
+        "postgresql+psycopg://tuntas:diagnostic-only-password"
+        "@127.0.0.1:5432/tuntas"
+    ).set(query=query)
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        database_url.render_as_string(hide_password=False),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="app.core.config"):
+        with pytest.raises(
+            ValidationError,
+            match="DATABASE_URL must reference an available PostgreSQL CA certificate",
+        ):
+            Settings()
+
+    assert f"sslrootcert_found={include_ca_path}" in caplog.text
+    assert "exists=False" in caplog.text
+    assert "regular_file=False" in caplog.text
+    assert "readable=False" in caplog.text
+    assert "size_bytes=None" in caplog.text
+    assert "diagnostic-only-password" not in caplog.text
 
 
 def test_staging_rejects_database_url_without_verified_tls(monkeypatch):
