@@ -297,6 +297,10 @@ class ResendEmailSender(EmailSender):
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": (
+                    "FormyJob/1.0 (email-delivery; https://formyjob.my.id)"
+                ),
             },
             method="POST",
         )

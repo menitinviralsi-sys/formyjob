@@ -137,6 +137,10 @@ def test_resend_sender_sends_otp_with_expected_request(purpose, subject):
     assert request.get_method() == "POST"
     assert request.get_header("Authorization") == "Bearer re_test-resend-secret-123"
     assert request.get_header("Content-type") == "application/json"
+    assert request.get_header("Accept") == "application/json"
+    assert request.get_header("User-agent") == (
+        "FormyJob/1.0 (email-delivery; https://formyjob.my.id)"
+    )
     payload = json.loads(request.data)
     assert payload["from"] == "FormyJob <no-reply@formyjob.my.id>"
     assert payload["to"] == ["invitee@example.test"]
