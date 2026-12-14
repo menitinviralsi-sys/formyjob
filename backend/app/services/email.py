@@ -33,13 +33,20 @@ _RESEND_SENSITIVE_PATTERNS = (
     ),
     (
         re.compile(
-            r"(?i)\b(api[_ -]?key|token|password|otp|code)\s*[:=]\s*[^,\s;]+"
+            r"""(?i)(?:["']?authorization["']?\s*[:=]|authorization\s+|["']?"""
+            r"""(?:api[_ -]?key|api[_ -]?secret|access[_ -]?token|"""
+            r"""refresh[_ -]?token|token|password|secret|otp|code)["']?\s*[:=])"""
+            r"""\s*(?:Bearer\s+)?["']?[^"',\s;}{]+["']?"""
         ),
-        r"\1=[redacted]",
+        "[redacted-secret]",
     ),
     (
         re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
         "[redacted-email]",
+    ),
+    (
+        re.compile(r"(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)"),
+        "[redacted-ip]",
     ),
 )
 _RESEND_CODE_PATTERN = re.compile(r"(?<!\d)\d{6,10}(?!\d)")
@@ -63,8 +70,9 @@ def _sanitize_resend_diagnostic(
     *,
     sensitive_values: tuple[str, ...] = (),
     redact_code_patterns: bool = True,
+    max_length: int = 240,
 ) -> str:
-    sanitized = re.sub(r"[\r\n\t]+", " ", str(value))
+    sanitized = re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(value))
     for sensitive_value in sensitive_values:
         if sensitive_value:
             sanitized = re.sub(
@@ -77,7 +85,7 @@ def _sanitize_resend_diagnostic(
         sanitized = pattern.sub(replacement, sanitized)
     if redact_code_patterns:
         sanitized = _RESEND_CODE_PATTERN.sub("[redacted-code]", sanitized)
-    return sanitized[:240]
+    return sanitized[:max_length]
 
 
 def _resend_response_header(error: HTTPError, name: str) -> str | None:
@@ -116,6 +124,7 @@ def _log_resend_failure(
     response_resend_id: str | None = None,
     response_request_id: str | None = None,
     response_format: str | None = None,
+    response_body_excerpt: str | None = None,
     sensitive_values: tuple[str, ...] = (),
 ) -> None:
     fallback_message: object = "unavailable"
@@ -132,7 +141,7 @@ def _log_resend_failure(
         "Resend email request failed: exception_type=%s http_status=%s "
         "response_server=%s response_content_type=%s response_cf_ray=%s "
         "response_resend_id=%s response_request_id=%s response_format=%s "
-        "provider_error_name=%s message=%s",
+        "response_body_excerpt=%s provider_error_name=%s message=%s",
         type(error).__name__,
         http_status if http_status is not None else "unavailable",
         response_server or "unavailable",
@@ -141,6 +150,11 @@ def _log_resend_failure(
         response_resend_id or "unavailable",
         response_request_id or "unavailable",
         response_format or "unavailable",
+        _sanitize_resend_diagnostic(
+            response_body_excerpt or "unavailable",
+            sensitive_values=sensitive_values,
+            max_length=1000,
+        ),
         _sanitize_resend_diagnostic(
             provider_error_name or "unavailable",
             sensitive_values=sensitive_values,
@@ -154,7 +168,9 @@ def _log_resend_failure(
 
 def _read_resend_error_fields(
     error: HTTPError,
-) -> tuple[str | None, str | None, str]:
+    *,
+    sensitive_values: tuple[str, ...],
+) -> tuple[str | None, str | None, str, str]:
     try:
         body = error.read(65536)
     except (HTTPException, OSError, ValueError):
@@ -167,10 +183,15 @@ def _read_resend_error_fields(
             error.close()
 
     if response_format == "unreadable":
-        return None, None, response_format
+        return None, None, response_format, "unavailable"
     if not body.strip():
-        return None, None, "empty"
+        return None, None, "empty", "unavailable"
 
+    response_body_excerpt = _sanitize_resend_diagnostic(
+        body.decode("utf-8", errors="replace"),
+        sensitive_values=sensitive_values,
+        max_length=1000,
+    )
     try:
         response = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -181,9 +202,15 @@ def _read_resend_error_fields(
             body_start.startswith(b"<!doctype html")
             or body_start.startswith((b"<html", b"<head", b"<body"))
         )
-        return None, None, "html" if is_html else "other"
+        if is_html:
+            response_format = "html"
+        elif content_type.startswith("text/"):
+            response_format = "text"
+        else:
+            response_format = "other"
+        return None, response_body_excerpt, response_format, response_body_excerpt
     if not isinstance(response, dict):
-        return None, None, "json"
+        return None, None, "json", response_body_excerpt
 
     nested_error = response.get("error")
     name = response.get("name")
@@ -198,6 +225,7 @@ def _read_resend_error_fields(
         name if isinstance(name, str) else None,
         message if isinstance(message, str) else None,
         "json",
+        response_body_excerpt,
     )
 
 
@@ -282,7 +310,11 @@ class ResendEmailSender(EmailSender):
                 provider_error_name,
                 provider_error_message,
                 response_format,
-            ) = _read_resend_error_fields(exc)
+                response_body_excerpt,
+            ) = _read_resend_error_fields(
+                exc,
+                sensitive_values=sensitive_values,
+            )
             response_request_id = _safe_resend_response_header(
                 exc,
                 "X-Request-ID",
@@ -321,6 +353,7 @@ class ResendEmailSender(EmailSender):
                 ),
                 response_request_id=response_request_id,
                 response_format=response_format,
+                response_body_excerpt=response_body_excerpt,
                 sensitive_values=sensitive_values,
             )
             raise EmailDeliveryError("Email delivery is unavailable") from None

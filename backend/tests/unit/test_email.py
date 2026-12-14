@@ -193,8 +193,9 @@ def test_resend_sender_logs_missing_details_for_invalid_error_json(caplog):
 
     assert "http_status=403" in caplog.text
     assert "provider_error_name=unavailable" in caplog.text
-    assert "message=unavailable" in caplog.text
-    assert "not-json" not in caplog.text
+    assert "response_format=other" in caplog.text
+    assert "response_body_excerpt=not-json" in caplog.text
+    assert "message=not-json" in caplog.text
     assert "invitee@example.test" not in caplog.text
     assert "12345678" not in caplog.text
     assert provider_body.read_count == 1
@@ -252,6 +253,7 @@ def test_resend_sender_classifies_empty_403_response(caplog):
     assert "response_server=resend-edge" in caplog.text
     assert "response_content_type=application/json" in caplog.text
     assert "response_format=empty" in caplog.text
+    assert "response_body_excerpt=unavailable" in caplog.text
     assert "provider_error_name=unavailable" in caplog.text
     assert provider_body.read_count == 1
     assert provider_body.closed
@@ -299,6 +301,7 @@ def test_resend_sender_logs_allowlisted_metadata_for_json_403(caplog):
     assert "response_resend_id=resend-request-123" in caplog.text
     assert "response_format=json" in caplog.text
     assert "provider_error_name=validation_error" in caplog.text
+    assert "response_body_excerpt=" in caplog.text
     assert "Invalid key [redacted]" in caplog.text
     assert "Authorization" not in caplog.text
     assert "Bearer " not in caplog.text
@@ -309,7 +312,7 @@ def test_resend_sender_logs_allowlisted_metadata_for_json_403(caplog):
     assert provider_body.closed
 
 
-def test_resend_sender_logs_intermediary_metadata_for_html_403_without_body(
+def test_resend_sender_logs_intermediary_metadata_for_html_403_with_safe_excerpt(
     caplog,
 ):
     sender = ResendEmailSender(_resend_settings())
@@ -345,12 +348,65 @@ def test_resend_sender_logs_intermediary_metadata_for_html_403_without_body(
     assert "response_cf_ray=9fabcdef0123-LAX" in caplog.text
     assert "response_request_id=proxy-request-[redacted]" in caplog.text
     assert "response_format=html" in caplog.text
-    assert "proxy denied" not in caplog.text
+    assert "response_body_excerpt=<html><body>Proxy denied [redacted]" in caplog.text
+    assert "Proxy denied" in caplog.text
     assert "Authorization" not in caplog.text
     assert "Bearer " not in caplog.text
     assert "re_test-resend-secret-123" not in caplog.text
     assert "invitee@example.test" not in caplog.text
     assert "12345678" not in caplog.text
+    assert provider_body.read_count == 1
+    assert provider_body.closed
+
+
+def test_resend_sender_logs_sanitized_text_plain_403_excerpt_up_to_1000_chars(
+    caplog,
+):
+    sender = ResendEmailSender(_resend_settings())
+    headers = Message()
+    headers["Server"] = "cloudflare"
+    headers["Content-Type"] = "text/plain; charset=UTF-8"
+    headers["CF-Ray"] = "a69c9b91ebb2fdfa-SIN"
+    provider_body = _ReadCountingBody(
+        b"Cloudflare access denied. Authorization: Bearer "
+        b"re_test-resend-secret-123. Recipient invitee@example.test; "
+        b"otp=12345678; source=192.0.2.10. "
+        + b"detail " * 200
+    )
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        403,
+        "Forbidden",
+        hdrs=headers,
+        fp=provider_body,
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "http_status=403" in caplog.text
+    assert "response_server=cloudflare" in caplog.text
+    assert "response_content_type=text/plain; charset=UTF-8" in caplog.text
+    assert "response_cf_ray=a69c9b91ebb2fdfa-SIN" in caplog.text
+    assert "response_format=text" in caplog.text
+    assert "Cloudflare access denied" in caplog.text
+    assert "Authorization" not in caplog.text
+    assert "Bearer " not in caplog.text
+    assert "re_test-resend-secret-123" not in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+    assert "192.0.2.10" not in caplog.text
+    log_message = caplog.records[-1].getMessage()
+    excerpt = log_message.split("response_body_excerpt=", 1)[1].split(
+        " provider_error_name=", 1
+    )[0]
+    assert len(excerpt) <= 1000
     assert provider_body.read_count == 1
     assert provider_body.closed
 
