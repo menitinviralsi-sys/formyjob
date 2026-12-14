@@ -33,6 +33,16 @@ class _FakeResponse:
         return 200
 
 
+class _ReadCountingBody(io.BytesIO):
+    def __init__(self, body: bytes) -> None:
+        super().__init__(body)
+        self.read_count = 0
+
+    def read(self, *args, **kwargs) -> bytes:
+        self.read_count += 1
+        return super().read(*args, **kwargs)
+
+
 def _resend_settings() -> Settings:
     return Settings(
         database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
@@ -96,16 +106,24 @@ def test_smtp_sender_accepts_invitation_acceptance_otp(monkeypatch):
 
 def test_resend_sender_hides_provider_response_and_credentials(caplog):
     sender = ResendEmailSender(_resend_settings())
-    provider_body = b"secret test-resend-secret 87654321"
+    provider_body = json.dumps(
+        {
+            "name": "validation_error api_key=re_testresendkey",
+            "message": (
+                "Invalid sender person@example.test otp=87654321 "
+                "api_key=re_testresendkey password=password-secret "
+                "token=opaque-token"
+            ),
+            "extra": "response-body-must-not-be-logged",
+        }
+    ).encode()
+    response_stream = _ReadCountingBody(provider_body)
     error = HTTPError(
         RESEND_EMAILS_URL,
-        401,
-        "Unauthorized api_key=re_testresendkey password=password-secret "
-        "otp=87654321 token=opaque-token "
-        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123 "
-        "person@example.test",
+        403,
+        "Forbidden",
         hdrs=None,
-        fp=io.BytesIO(provider_body),
+        fp=response_stream,
     )
     with patch("app.services.email._open_resend_request", side_effect=error):
         with caplog.at_level(logging.WARNING, logger="app.services.email"):
@@ -120,17 +138,21 @@ def test_resend_sender_hides_provider_response_and_credentials(caplog):
     assert "87654321" not in str(raised.value)
     assert provider_body.decode() not in str(raised.value)
     assert "exception_type=HTTPError" in caplog.text
-    assert "http_status=401" in caplog.text
+    assert "http_status=403" in caplog.text
+    assert "provider_error_name=validation_error api_key=[redacted]" in caplog.text
+    assert "message=Invalid sender [redacted-email]" in caplog.text
     assert "otp=[redacted]" in caplog.text
+    assert "api_key=[redacted]" in caplog.text
+    assert "password=[redacted]" in caplog.text
     assert "token=[redacted]" in caplog.text
-    assert "[redacted-email]" in caplog.text
     assert "test-resend-secret" not in caplog.text
     assert "re_testresendkey" not in caplog.text
     assert "password-secret" not in caplog.text
     assert "opaque-token" not in caplog.text
-    assert "eyJhbGciOiJIUzI1NiJ9" not in caplog.text
     assert "person@example.test" not in caplog.text
-    assert provider_body.decode() not in caplog.text
+    assert "response-body-must-not-be-logged" not in caplog.text
+    assert response_stream.read_count == 1
+    assert response_stream.closed
 
 
 def test_resend_sender_logs_network_failure_without_http_status(caplog):

@@ -4,7 +4,9 @@ import json
 import logging
 import re
 import smtplib
+from contextlib import suppress
 from email.message import EmailMessage
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -62,13 +64,41 @@ def _log_resend_failure(
     error: BaseException,
     *,
     http_status: int | None = None,
+    provider_error_name: str | None = None,
+    provider_error_message: str | None = None,
 ) -> None:
-    message = error.reason if isinstance(error, URLError) else error
+    fallback_message = error.reason if isinstance(error, URLError) else error
     logger.warning(
-        "Resend email request failed: exception_type=%s http_status=%s message=%s",
+        "Resend email request failed: exception_type=%s http_status=%s "
+        "provider_error_name=%s message=%s",
         type(error).__name__,
         http_status if http_status is not None else "unavailable",
-        _sanitize_error_message(message),
+        _sanitize_error_message(provider_error_name or "unavailable"),
+        _sanitize_error_message(provider_error_message or fallback_message),
+    )
+
+
+def _read_resend_error_fields(error: HTTPError) -> tuple[str | None, str | None]:
+    try:
+        body = error.read()
+    except (HTTPException, OSError, ValueError):
+        body = b""
+    finally:
+        with suppress(OSError, ValueError):
+            error.close()
+
+    try:
+        response = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None, None
+    if not isinstance(response, dict):
+        return None, None
+
+    name = response.get("name")
+    message = response.get("message")
+    return (
+        name if isinstance(name, str) else None,
+        message if isinstance(message, str) else None,
     )
 
 
@@ -198,7 +228,15 @@ class ResendEmailSender(EmailSender):
                 response_status = response.getcode()
                 result = json.loads(response.read())
         except HTTPError as exc:
-            _log_resend_failure(exc, http_status=exc.code)
+            provider_error_name, provider_error_message = _read_resend_error_fields(
+                exc
+            )
+            _log_resend_failure(
+                exc,
+                http_status=exc.code,
+                provider_error_name=provider_error_name,
+                provider_error_message=provider_error_message,
+            )
             raise EmailDeliveryError("Email delivery is unavailable") from None
         except (URLError, OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             _log_resend_failure(exc, http_status=response_status)
