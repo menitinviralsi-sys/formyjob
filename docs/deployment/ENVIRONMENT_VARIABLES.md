@@ -1,8 +1,8 @@
 # FormyJob Environment Variables
 
 FormyJob was previously identified as TUNTAS. This reference documents the current backend and
-deployment environment configuration. Resend integration has been replaced by Cloudflare Email
-Sending; the existing sender address setting remains unchanged.
+deployment environment configuration. Resend is the primary email provider; Cloudflare Email
+Sending and SMTP remain optional alternatives.
 
 **Last updated:** 2026-12-14
 **Scope:** backend staging/production configuration and the separate public landing page.  
@@ -129,8 +129,9 @@ behavior and rate-limit persistence against Supabase remain **NOT TESTED**.
 
 | Variable | Required | Function and constraints |
 |---|---|---|
-| `EMAIL_PROVIDER` | No | `smtp` or `cloudflare`. Default: `smtp`. |
-| `EMAIL_FROM_ADDRESS` | Required for Cloudflare in staging/production | Sender value sent unchanged to Cloudflare. Configure a valid sender for the Cloudflare account; the application does not replace or rewrite it. |
+| `EMAIL_PROVIDER` | No | `resend`, `cloudflare`, or `smtp`. Default: `resend`. |
+| `EMAIL_FROM_ADDRESS` | Required for Resend or Cloudflare in staging/production | Sender value passed unchanged to the selected REST provider. For Resend, use an address on a verified domain; this project uses `no-reply@formyjob.my.id`. |
+| `RESEND_API_KEY` | Required for Resend in staging/production | Resend API key with Sending access, stored as a secret and read only by the backend. Resend does not require `CLOUDFLARE_API_TOKEN`. |
 | `CLOUDFLARE_API_TOKEN` | Required for Cloudflare in staging/production | Cloudflare API token with Email Sending: Edit permission. Secret, read only by the backend; never put it in the website or Android app. |
 | `SMTP_HOST` | Required for SMTP in staging/production | SMTP server hostname. |
 | `SMTP_PORT` | No | SMTP port. Default: `587`; range 1–65535. |
@@ -141,23 +142,24 @@ behavior and rate-limit persistence against Supabase remain **NOT TESTED**.
 
 Staging/production fail-closed rules:
 
+- With `EMAIL_PROVIDER=resend`, both `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` are required.
 - With `EMAIL_PROVIDER=cloudflare`, both `CLOUDFLARE_API_TOKEN` and `EMAIL_FROM_ADDRESS` are required.
 - With `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
   `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS=true` are required.
 
-Cloudflare transport facts from source:
+Resend transport facts from source:
 
-- Fixed endpoint: `https://api.cloudflare.com/client/v4/accounts/010c2101260bc3e621c5604a4d364c63/email/sending/send`
+- Fixed endpoint: `https://api.resend.com/emails`
 - HTTPS POST with Bearer authentication, JSON payload, 10-second timeout, and redirects rejected
-- The response must have `success: true` and a message ID; HTTP failures and provider-reported failures are rejected
-- Provider response bodies, API tokens, recipient addresses, and OTP values are not logged or included in public errors
+- The response must contain an email ID; HTTP failures and invalid responses are rejected
+- HTTP error bodies are parsed safely; status, provider error name, and a sanitized message are logged without API keys, complete email addresses, or OTPs
 - Supports both `REGISTRATION` and `INVITATION_ACCEPTANCE` OTP purposes
-- Outgoing verification and invitation subjects/bodies identify the product as `FormyJob`; the
-  configured sender value is passed through unchanged.
+- Outgoing verification and invitation subjects/bodies identify the product as `FormyJob`; the configured sender value is passed through unchanged.
 
-The Cloudflare account token, sender/domain configuration, and live delivery have not been verified
-from this workspace. Unit tests use mocks and do not send real email. Do not claim email delivery is
-ready until a controlled deployment test succeeds.
+Cloudflare remains an alternative using its fixed account-scoped HTTPS endpoint. The provider
+configuration, sender/domain and live delivery have not been verified from this workspace. Unit
+tests use mocks and do not send real email. The earlier Resend HTTP 403 cause is not established by
+unit tests and still requires a controlled live request after deployment.
 
 ## 6. Bootstrap and test-only variables
 
@@ -207,7 +209,7 @@ It must never receive:
 
 - `DATABASE_URL`, database passwords, or CA paths
 - `JWT_SECRET_KEY` or `OTP_VERIFIER_PEPPER`
-- `CLOUDFLARE_API_TOKEN` or SMTP credentials
+- `RESEND_API_KEY`, `CLOUDFLARE_API_TOKEN`, or SMTP credentials
 - Supabase service-role keys or project secrets
 - Any backend, Render, or provider token
 

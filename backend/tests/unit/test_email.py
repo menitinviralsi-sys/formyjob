@@ -9,8 +9,10 @@ import pytest
 from app.core.config import Settings
 from app.services.email import (
     CLOUDFLARE_EMAIL_SENDING_URL,
+    RESEND_EMAILS_URL,
     CloudflareEmailSender,
     EmailDeliveryError,
+    ResendEmailSender,
     SmtpEmailSender,
     create_email_sender,
 )
@@ -61,6 +63,250 @@ def _cloudflare_settings(
         email_from_address="FormyJob <no-reply@example.test>",
         cloudflare_api_token=api_token,
     )
+
+
+def _resend_settings(
+    *,
+    api_key: str | None = "re_test-resend-secret-123",
+) -> Settings:
+    return Settings(
+        database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+        app_env="test",
+        email_provider="resend",
+        email_from_address="FormyJob <no-reply@formyjob.my.id>",
+        resend_api_key=api_key,
+    )
+
+
+@pytest.mark.parametrize(
+    ("purpose", "subject"),
+    [
+        ("REGISTRATION", "FormyJob account verification"),
+        ("INVITATION_ACCEPTANCE", "FormyJob invitation verification"),
+    ],
+)
+def test_resend_sender_sends_otp_with_expected_request(purpose, subject):
+    sender = ResendEmailSender(_resend_settings())
+    with patch(
+        "app.services.email._open_resend_request",
+        return_value=_FakeResponse(b'{"id":"resend-email-id"}'),
+    ) as open_request:
+        sender.send_otp(
+            email="invitee@example.test",
+            otp="12345678",
+            purpose=purpose,
+        )
+
+    request = open_request.call_args.args[0]
+    assert request.full_url == RESEND_EMAILS_URL
+    assert request.get_method() == "POST"
+    assert request.get_header("Authorization") == "Bearer re_test-resend-secret-123"
+    assert request.get_header("Content-type") == "application/json"
+    payload = json.loads(request.data)
+    assert payload["from"] == "FormyJob <no-reply@formyjob.my.id>"
+    assert payload["to"] == ["invitee@example.test"]
+    assert payload["subject"] == subject
+    assert "12345678" in payload["text"]
+
+
+@pytest.mark.parametrize(
+    ("status", "name", "message"),
+    [
+        (
+            401,
+            "authentication_error",
+            "Invalid API key re_test-resend-secret-123 for invitee@example.test; otp=12345678",
+        ),
+        (
+            403,
+            "validation_error",
+            "Sender no-reply@formyjob.my.id is not allowed; otp=12345678",
+        ),
+        (
+            429,
+            "rate_limit_exceeded",
+            "Rate limit reached for invitee@example.test; code=12345678",
+        ),
+    ],
+)
+def test_resend_sender_logs_sanitized_http_error_details(
+    caplog, status, name, message
+):
+    sender = ResendEmailSender(_resend_settings())
+    provider_body = _ReadCountingBody(
+        json.dumps({"name": name, "message": message}).encode()
+    )
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        status,
+        "Provider rejected request",
+        hdrs=None,
+        fp=provider_body,
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError, match="unavailable"):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert f"http_status={status}" in caplog.text
+    assert f"provider_error_name={name}" in caplog.text
+    assert "message=" in caplog.text
+    assert {
+        401: "Invalid API key",
+        403: "Sender [redacted-email] is not allowed",
+        429: "Rate limit reached",
+    }[status] in caplog.text
+    assert "re_test-resend-secret-123" not in caplog.text
+    assert "Bearer " not in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "no-reply@formyjob.my.id" not in caplog.text
+    assert "12345678" not in caplog.text
+    assert provider_body.read_count == 1
+    assert provider_body.closed
+
+
+def test_resend_sender_logs_missing_details_for_invalid_error_json(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    provider_body = _ReadCountingBody(b"not-json")
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        403,
+        "Forbidden",
+        hdrs=None,
+        fp=provider_body,
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "http_status=403" in caplog.text
+    assert "provider_error_name=unavailable" in caplog.text
+    assert "message=unavailable" in caplog.text
+    assert "not-json" not in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+    assert provider_body.read_count == 1
+    assert provider_body.closed
+
+
+def test_resend_sender_logs_http_status_when_error_has_no_details(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        401,
+        "Unauthorized",
+        hdrs=None,
+        fp=io.BytesIO(b"{}"),
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "http_status=401" in caplog.text
+    assert "provider_error_name=unavailable" in caplog.text
+    assert "message=unavailable" in caplog.text
+
+
+def test_resend_sender_rejects_success_response_with_invalid_json(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    with patch(
+        "app.services.email._open_resend_request",
+        return_value=_FakeResponse(b"not-json"),
+    ):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError, match="unavailable"):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "exception_type=JSONDecodeError" in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+
+
+def test_resend_sender_logs_timeout_without_sensitive_values(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    timeout = TimeoutError("timeout for invitee@example.test otp=12345678")
+    with patch("app.services.email._open_resend_request", side_effect=timeout):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "exception_type=TimeoutError" in caplog.text
+    assert "http_status=unavailable" in caplog.text
+    assert "message=Request timed out" in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+
+
+def test_resend_sender_logs_network_error_without_sensitive_values(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    error = URLError("connection failed for invitee@example.test otp=12345678")
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "exception_type=URLError" in caplog.text
+    assert "http_status=unavailable" in caplog.text
+    assert "connection failed" in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+
+
+def test_create_email_sender_uses_resend_without_cloudflare_token(monkeypatch):
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+    )
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@formyjob.my.id>")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test-resend-secret-123")
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+
+    settings = Settings()
+    sender = create_email_sender(settings)
+
+    assert isinstance(sender, ResendEmailSender)
+    assert sender.settings is settings
+
+
+def test_create_email_sender_rejects_missing_resend_api_key():
+    settings = _resend_settings(api_key=None)
+
+    with patch("app.services.email._open_resend_request") as open_request:
+        with pytest.raises(EmailDeliveryError, match="not configured"):
+            create_email_sender(settings)
+
+    open_request.assert_not_called()
 
 
 @pytest.mark.parametrize(

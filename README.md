@@ -23,7 +23,7 @@ backend through the OWNER → MANAGER → SPV → STAFF hierarchy.
 | Backend | Python 3.11+, FastAPI, SQLAlchemy 2.x, Pydantic 2, Alembic |
 | Database | PostgreSQL, UUID keys, UTC timestamps, foreign keys, revisions, migrations |
 | API | REST under `/api/v1` |
-| Email | SMTP or Cloudflare Email Sending REST API, selected through environment configuration |
+| Email | Resend REST API (primary), Cloudflare Email Sending, or SMTP |
 | Android configuration | Build-time `TUNTAS_API_BASE_URL`; release builds require HTTPS |
 
 Room is the Android UI-facing local source of truth. PostgreSQL is authoritative for identity,
@@ -113,8 +113,8 @@ The application reads these names:
 `REGISTRATION_OTP_DIGITS`, `REGISTRATION_OTP_EXPIRATION_SECONDS`,
 `REGISTRATION_OTP_MAX_ATTEMPTS`, `REGISTRATION_OTP_RESEND_COOLDOWN_SECONDS`,
 `INVITATION_EXPIRATION_SECONDS`, `OTP_VERIFIER_PEPPER`, `TRUSTED_PROXY_IPS`, `EMAIL_PROVIDER`,
-`EMAIL_FROM_ADDRESS`, `CLOUDFLARE_API_TOKEN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
-`SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS`.
+`EMAIL_FROM_ADDRESS`, `RESEND_API_KEY`, `CLOUDFLARE_API_TOKEN`, `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS`.
 
 The explicit super-admin bootstrap command reads `TUNTAS_BOOTSTRAP_SUPER_ADMIN_EMAIL` and
 `TUNTAS_BOOTSTRAP_SUPER_ADMIN_PASSWORD` from the process environment. It has no default account and
@@ -188,7 +188,7 @@ The proposed backend staging configuration uses Render with:
 - Small pool settings such as `DATABASE_POOL_SIZE=2`, `DATABASE_MAX_OVERFLOW=0`, and
   `DATABASE_POOL_TIMEOUT=15`, subject to the actual provider plan
 
-Supabase/PostgreSQL, Render, Cloudflare email delivery, trusted-proxy behavior, remote migration,
+Supabase/PostgreSQL, Render, email delivery, trusted-proxy behavior, remote migration,
 and backup/restore have **not** been verified or provisioned by this repository preparation.
 Deployment remains **NO-GO** until the gates in
 [`docs/deployment/DEPLOYMENT_READINESS.md`](docs/deployment/DEPLOYMENT_READINESS.md) are resolved.

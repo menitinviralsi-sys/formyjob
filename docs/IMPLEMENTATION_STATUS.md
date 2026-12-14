@@ -172,7 +172,7 @@ instrumented tests on TECNO KM7 Android 15 **25 passed**, and instrumented test 
 
 | Feature | Current state |
 |---|---|
-| Authentication, login/session, registration OTP and invitation acceptance | Source implemented; invitation grant acceptance corrected and Android request tests pass; Cloudflare REST and SMTP sender code is implemented, but real email delivery and PostgreSQL-backed account acceptance remain unverified |
+| Authentication, login/session, registration OTP and invitation acceptance | Source implemented; invitation grant acceptance corrected and Android request tests pass; Resend is the primary REST provider with Cloudflare and SMTP alternatives, but real email delivery and PostgreSQL-backed account acceptance remain unverified |
 | OWNER → MANAGER → SPV → STAFF hierarchy and backend invitation enforcement | Source implemented; owner-only transfer and full role-chain integration regressions added but skipped because the isolated PostgreSQL test target is unavailable |
 | Organization/workspace creation and personnel administration | Backend and Android surfaces implemented; complete hierarchy role-chain E2E remains unverified |
 | Matter, Task, and FollowUp online lifecycle | Backend APIs, Android UI, Room cache, soft-delete/restore, revisions and audit are implemented; backend PostgreSQL regression passes, full Android E2E remains pending |
@@ -189,9 +189,10 @@ instrumented tests on TECNO KM7 Android 15 **25 passed**, and instrumented test 
 - The isolated PostgreSQL 19 test database on localhost port 5433 was used only for this phase's
   migration and integration verification, then stopped and cleaned. No production/shared database
   was used.
-- Real email delivery requires an authorized Cloudflare API token and configured sender, or an
-  authorized SMTP provider configuration. OTP pepper, JWT keys, and bootstrap credentials must be
-  provisioned outside source control.
+- Real email delivery requires `RESEND_API_KEY` and a configured Resend sender, or credentials for
+  the optional Cloudflare/SMTP provider. The earlier Resend HTTP 403 cause remains unverified and
+  needs a controlled live test. OTP pepper, JWT keys, and bootstrap credentials must be provisioned
+  outside source control.
 - Live Android/API flows require an authorized backend `TUNTAS_API_BASE_URL` and valid test accounts.
 - AdMob configuration and consent work are deferred with the AdMob roadmap phase.
 
