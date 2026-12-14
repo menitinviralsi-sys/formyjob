@@ -41,8 +41,8 @@ _RESEND_SENSITIVE_PATTERNS = (
         re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
         "[redacted-email]",
     ),
-    (re.compile(r"(?<!\d)\d{6,10}(?!\d)"), "[redacted-code]"),
 )
+_RESEND_CODE_PATTERN = re.compile(r"(?<!\d)\d{6,10}(?!\d)")
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -59,7 +59,10 @@ def _open_cloudflare_request(request: Request):
 
 
 def _sanitize_resend_diagnostic(
-    value: object, *, sensitive_values: tuple[str, ...] = ()
+    value: object,
+    *,
+    sensitive_values: tuple[str, ...] = (),
+    redact_code_patterns: bool = True,
 ) -> str:
     sanitized = re.sub(r"[\r\n\t]+", " ", str(value))
     for sensitive_value in sensitive_values:
@@ -72,7 +75,33 @@ def _sanitize_resend_diagnostic(
             )
     for pattern, replacement in _RESEND_SENSITIVE_PATTERNS:
         sanitized = pattern.sub(replacement, sanitized)
+    if redact_code_patterns:
+        sanitized = _RESEND_CODE_PATTERN.sub("[redacted-code]", sanitized)
     return sanitized[:240]
+
+
+def _resend_response_header(error: HTTPError, name: str) -> str | None:
+    headers = error.headers
+    if headers is None:
+        return None
+    value = headers.get(name)
+    if value is None:
+        return None
+    return str(value)
+
+
+def _safe_resend_response_header(
+    error: HTTPError, name: str, sensitive_values: tuple[str, ...]
+) -> str:
+    value = _resend_response_header(error, name)
+    if not value:
+        return "unavailable"
+    sanitized = _sanitize_resend_diagnostic(
+        value,
+        sensitive_values=sensitive_values,
+        redact_code_patterns=False,
+    )[:120]
+    return sanitized or "unavailable"
 
 
 def _log_resend_failure(
@@ -81,6 +110,12 @@ def _log_resend_failure(
     http_status: int | None = None,
     provider_error_name: str | None = None,
     provider_error_message: str | None = None,
+    response_server: str | None = None,
+    response_content_type: str | None = None,
+    response_cf_ray: str | None = None,
+    response_resend_id: str | None = None,
+    response_request_id: str | None = None,
+    response_format: str | None = None,
     sensitive_values: tuple[str, ...] = (),
 ) -> None:
     fallback_message: object = "unavailable"
@@ -95,9 +130,17 @@ def _log_resend_failure(
 
     logger.warning(
         "Resend email request failed: exception_type=%s http_status=%s "
+        "response_server=%s response_content_type=%s response_cf_ray=%s "
+        "response_resend_id=%s response_request_id=%s response_format=%s "
         "provider_error_name=%s message=%s",
         type(error).__name__,
         http_status if http_status is not None else "unavailable",
+        response_server or "unavailable",
+        response_content_type or "unavailable",
+        response_cf_ray or "unavailable",
+        response_resend_id or "unavailable",
+        response_request_id or "unavailable",
+        response_format or "unavailable",
         _sanitize_resend_diagnostic(
             provider_error_name or "unavailable",
             sensitive_values=sensitive_values,
@@ -109,21 +152,38 @@ def _log_resend_failure(
     )
 
 
-def _read_resend_error_fields(error: HTTPError) -> tuple[str | None, str | None]:
+def _read_resend_error_fields(
+    error: HTTPError,
+) -> tuple[str | None, str | None, str]:
     try:
         body = error.read(65536)
     except (HTTPException, OSError, ValueError):
+        response_format = "unreadable"
         body = b""
+    else:
+        response_format = "read"
     finally:
         with suppress(OSError, ValueError):
             error.close()
 
+    if response_format == "unreadable":
+        return None, None, response_format
+    if not body.strip():
+        return None, None, "empty"
+
     try:
         response = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError):
-        return None, None
+        content_type = _resend_response_header(error, "Content-Type") or ""
+        content_type = content_type.split(";", maxsplit=1)[0].strip().lower()
+        body_start = body.lstrip().lower()
+        is_html = content_type in {"text/html", "application/xhtml+xml"} or (
+            body_start.startswith(b"<!doctype html")
+            or body_start.startswith((b"<html", b"<head", b"<body"))
+        )
+        return None, None, "html" if is_html else "other"
     if not isinstance(response, dict):
-        return None, None
+        return None, None, "json"
 
     nested_error = response.get("error")
     name = response.get("name")
@@ -137,6 +197,7 @@ def _read_resend_error_fields(error: HTTPError) -> tuple[str | None, str | None]
     return (
         name if isinstance(name, str) else None,
         message if isinstance(message, str) else None,
+        "json",
     )
 
 
@@ -166,7 +227,14 @@ class ResendEmailSender(EmailSender):
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    def _send(self, *, recipient: str, subject: str, body: str) -> None:
+    def _send(
+        self,
+        *,
+        recipient: str,
+        subject: str,
+        body: str,
+        sensitive_values: tuple[str, ...] = (),
+    ) -> None:
         api_key = self.settings.resend_api_key
         sender = self.settings.email_from_address
         if (
@@ -202,7 +270,7 @@ class ResendEmailSender(EmailSender):
             },
             method="POST",
         )
-        sensitive_values = (api_key, recipient, body)
+        sensitive_values = (api_key, recipient, body, *sensitive_values)
 
         response_status = None
         try:
@@ -210,14 +278,49 @@ class ResendEmailSender(EmailSender):
                 response_status = response.getcode()
                 result = json.loads(response.read())
         except HTTPError as exc:
-            provider_error_name, provider_error_message = _read_resend_error_fields(
-                exc
+            (
+                provider_error_name,
+                provider_error_message,
+                response_format,
+            ) = _read_resend_error_fields(exc)
+            response_request_id = _safe_resend_response_header(
+                exc,
+                "X-Request-ID",
+                sensitive_values,
             )
+            if response_request_id == "unavailable":
+                response_request_id = _safe_resend_response_header(
+                    exc,
+                    "Request-ID",
+                    sensitive_values,
+                )
             _log_resend_failure(
                 exc,
                 http_status=exc.code,
                 provider_error_name=provider_error_name,
                 provider_error_message=provider_error_message,
+                response_server=_safe_resend_response_header(
+                    exc,
+                    "Server",
+                    sensitive_values,
+                ),
+                response_content_type=_safe_resend_response_header(
+                    exc,
+                    "Content-Type",
+                    sensitive_values,
+                ),
+                response_cf_ray=_safe_resend_response_header(
+                    exc,
+                    "CF-Ray",
+                    sensitive_values,
+                ),
+                response_resend_id=_safe_resend_response_header(
+                    exc,
+                    "X-Resend-ID",
+                    sensitive_values,
+                ),
+                response_request_id=response_request_id,
+                response_format=response_format,
                 sensitive_values=sensitive_values,
             )
             raise EmailDeliveryError("Email delivery is unavailable") from None
@@ -259,7 +362,12 @@ class ResendEmailSender(EmailSender):
             if purpose == "REGISTRATION"
             else f"{EMAIL_BRAND_NAME} invitation verification"
         )
-        self._send(recipient=email, subject=subject, body=f"Use this verification code: {otp}")
+        self._send(
+            recipient=email,
+            subject=subject,
+            body=f"Use this verification code: {otp}",
+            sensitive_values=(otp,),
+        )
 
     def send_invitation(self, *, email: str, invitation_id: str) -> None:
         self._send(

@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+from email.message import Message
 from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 
@@ -222,6 +223,136 @@ def test_resend_sender_logs_http_status_when_error_has_no_details(caplog):
     assert "http_status=401" in caplog.text
     assert "provider_error_name=unavailable" in caplog.text
     assert "message=unavailable" in caplog.text
+
+
+def test_resend_sender_classifies_empty_403_response(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    headers = Message()
+    headers["Server"] = "resend-edge"
+    headers["Content-Type"] = "application/json"
+    provider_body = _ReadCountingBody(b"")
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        403,
+        "Forbidden",
+        hdrs=headers,
+        fp=provider_body,
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "http_status=403" in caplog.text
+    assert "response_server=resend-edge" in caplog.text
+    assert "response_content_type=application/json" in caplog.text
+    assert "response_format=empty" in caplog.text
+    assert "provider_error_name=unavailable" in caplog.text
+    assert provider_body.read_count == 1
+    assert provider_body.closed
+
+
+def test_resend_sender_logs_allowlisted_metadata_for_json_403(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    headers = Message()
+    headers["Server"] = "resend-edge"
+    headers["Content-Type"] = "application/json; charset=utf-8"
+    headers["X-Resend-ID"] = "resend-request-123"
+    headers["CF-Ray"] = "9fabcdef01234567-SJC"
+    provider_body = _ReadCountingBody(
+        json.dumps(
+            {
+                "name": "validation_error",
+                "message": (
+                    "Invalid key re_test-resend-secret-123 for "
+                    "invitee@example.test; otp=12345678"
+                ),
+            }
+        ).encode()
+    )
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        403,
+        "Forbidden",
+        hdrs=headers,
+        fp=provider_body,
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "http_status=403" in caplog.text
+    assert "response_server=resend-edge" in caplog.text
+    assert "response_content_type=application/json; charset=utf-8" in caplog.text
+    assert "response_cf_ray=9fabcdef01234567-SJC" in caplog.text
+    assert "response_resend_id=resend-request-123" in caplog.text
+    assert "response_format=json" in caplog.text
+    assert "provider_error_name=validation_error" in caplog.text
+    assert "Invalid key [redacted]" in caplog.text
+    assert "Authorization" not in caplog.text
+    assert "Bearer " not in caplog.text
+    assert "re_test-resend-secret-123" not in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+    assert provider_body.read_count == 1
+    assert provider_body.closed
+
+
+def test_resend_sender_logs_intermediary_metadata_for_html_403_without_body(
+    caplog,
+):
+    sender = ResendEmailSender(_resend_settings())
+    headers = Message()
+    headers["Server"] = "cloudflare"
+    headers["Content-Type"] = "text/html; charset=UTF-8"
+    headers["CF-Ray"] = "9fabcdef0123-LAX"
+    headers["X-Request-ID"] = "proxy-request-12345678"
+    provider_body = _ReadCountingBody(
+        b"<html><body>Proxy denied re_test-resend-secret-123 "
+        b"for invitee@example.test; otp=12345678</body></html>"
+    )
+    error = HTTPError(
+        RESEND_EMAILS_URL,
+        403,
+        "Forbidden",
+        hdrs=headers,
+        fp=provider_body,
+    )
+
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="invitee@example.test",
+                    otp="12345678",
+                    purpose="REGISTRATION",
+                )
+
+    assert "http_status=403" in caplog.text
+    assert "response_server=cloudflare" in caplog.text
+    assert "response_content_type=text/html; charset=UTF-8" in caplog.text
+    assert "response_cf_ray=9fabcdef0123-LAX" in caplog.text
+    assert "response_request_id=proxy-request-[redacted]" in caplog.text
+    assert "response_format=html" in caplog.text
+    assert "proxy denied" not in caplog.text
+    assert "Authorization" not in caplog.text
+    assert "Bearer " not in caplog.text
+    assert "re_test-resend-secret-123" not in caplog.text
+    assert "invitee@example.test" not in caplog.text
+    assert "12345678" not in caplog.text
+    assert provider_body.read_count == 1
+    assert provider_body.closed
 
 
 def test_resend_sender_rejects_success_response_with_invalid_json(caplog):
