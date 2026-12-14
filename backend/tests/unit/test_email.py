@@ -1,6 +1,7 @@
 import io
 import json
-from urllib.error import HTTPError
+import logging
+from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 
 import pytest
@@ -27,6 +28,9 @@ class _FakeResponse:
 
     def read(self) -> bytes:
         return self.body
+
+    def getcode(self) -> int:
+        return 200
 
 
 def _resend_settings() -> Settings:
@@ -63,6 +67,7 @@ def test_resend_sender_sends_otp_purposes_over_https(purpose, subject):
     assert request.get_method() == "POST"
     assert request.get_header("Authorization") == "Bearer test-resend-secret"
     payload = json.loads(request.data)
+    assert payload["from"] == "FormyJob <no-reply@example.test>"
     assert payload["to"] == ["invitee@example.test"]
     assert payload["subject"] == subject
     assert "12345678" in payload["text"]
@@ -89,31 +94,78 @@ def test_smtp_sender_accepts_invitation_acceptance_otp(monkeypatch):
     assert "12345678" in sent[0]["body"]
 
 
-def test_resend_sender_hides_provider_response_and_credentials():
+def test_resend_sender_hides_provider_response_and_credentials(caplog):
     sender = ResendEmailSender(_resend_settings())
     provider_body = b"secret test-resend-secret 87654321"
     error = HTTPError(
         RESEND_EMAILS_URL,
         401,
-        "provider error",
+        "Unauthorized api_key=re_testresendkey password=password-secret "
+        "otp=87654321 token=opaque-token "
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123 "
+        "person@example.test",
         hdrs=None,
         fp=io.BytesIO(provider_body),
     )
     with patch("app.services.email._open_resend_request", side_effect=error):
-        with pytest.raises(EmailDeliveryError) as raised:
-            sender.send_otp(
-                email="person@example.test",
-                otp="87654321",
-                purpose="REGISTRATION",
-            )
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError) as raised:
+                sender.send_otp(
+                    email="person@example.test",
+                    otp="87654321",
+                    purpose="REGISTRATION",
+                )
 
     assert "test-resend-secret" not in str(raised.value)
     assert "87654321" not in str(raised.value)
     assert provider_body.decode() not in str(raised.value)
+    assert "exception_type=HTTPError" in caplog.text
+    assert "http_status=401" in caplog.text
+    assert "otp=[redacted]" in caplog.text
+    assert "token=[redacted]" in caplog.text
+    assert "[redacted-email]" in caplog.text
+    assert "test-resend-secret" not in caplog.text
+    assert "re_testresendkey" not in caplog.text
+    assert "password-secret" not in caplog.text
+    assert "opaque-token" not in caplog.text
+    assert "eyJhbGciOiJIUzI1NiJ9" not in caplog.text
+    assert "person@example.test" not in caplog.text
+    assert provider_body.decode() not in caplog.text
 
 
-def test_create_email_sender_uses_resend_configuration():
-    assert isinstance(create_email_sender(_resend_settings()), ResendEmailSender)
+def test_resend_sender_logs_network_failure_without_http_status(caplog):
+    sender = ResendEmailSender(_resend_settings())
+    error = URLError("connection failed for person@example.test otp=87654321")
+    with patch("app.services.email._open_resend_request", side_effect=error):
+        with caplog.at_level(logging.WARNING, logger="app.services.email"):
+            with pytest.raises(EmailDeliveryError):
+                sender.send_otp(
+                    email="person@example.test",
+                    otp="87654321",
+                    purpose="REGISTRATION",
+                )
+
+    assert "exception_type=URLError" in caplog.text
+    assert "http_status=unavailable" in caplog.text
+    assert "person@example.test" not in caplog.text
+    assert "87654321" not in caplog.text
+
+
+def test_create_email_sender_uses_resend_configuration(monkeypatch):
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+    )
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("EMAIL_FROM_ADDRESS", "FormyJob <no-reply@example.test>")
+    monkeypatch.setenv("RESEND_API_KEY", "test-resend-secret")
+
+    settings = Settings()
+    sender = create_email_sender(settings)
+
+    assert isinstance(sender, ResendEmailSender)
+    assert sender.settings is settings
 
 
 def test_resend_sender_rejects_unknown_otp_purpose():

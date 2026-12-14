@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import smtplib
 from email.message import EmailMessage
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from app.core.config import Settings
@@ -15,6 +17,29 @@ RESEND_EMAILS_URL = "https://api.resend.com/emails"
 # (provider endpoint, environment variable names, JWT issuer/audience)
 # intentionally remain unchanged.
 EMAIL_BRAND_NAME = "FormyJob"
+logger = logging.getLogger(__name__)
+
+_RESEND_SENSITIVE_PATTERNS = (
+    (re.compile(r"(?i)\bBearer\s+\S+"), "Bearer [redacted]"),
+    (re.compile(r"\bre_[A-Za-z0-9_-]{8,}\b"), "[redacted-api-key]"),
+    (
+        re.compile(
+            r"\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"
+        ),
+        "[redacted-token]",
+    ),
+    (
+        re.compile(
+            r"(?i)\b(api[_ -]?key|token|password|otp|code)\s*[:=]\s*[^,\s;]+"
+        ),
+        r"\1=[redacted]",
+    ),
+    (
+        re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
+        "[redacted-email]",
+    ),
+    (re.compile(r"(?<!\d)\d{6,10}(?!\d)"), "[redacted-code]"),
+)
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -24,6 +49,27 @@ class _NoRedirectHandler(HTTPRedirectHandler):
 
 def _open_resend_request(request: Request):
     return build_opener(_NoRedirectHandler).open(request, timeout=10)
+
+
+def _sanitize_error_message(message: object) -> str:
+    sanitized = re.sub(r"[\r\n\t]+", " ", str(message))
+    for pattern, replacement in _RESEND_SENSITIVE_PATTERNS:
+        sanitized = pattern.sub(replacement, sanitized)
+    return sanitized[:240]
+
+
+def _log_resend_failure(
+    error: BaseException,
+    *,
+    http_status: int | None = None,
+) -> None:
+    message = error.reason if isinstance(error, URLError) else error
+    logger.warning(
+        "Resend email request failed: exception_type=%s http_status=%s message=%s",
+        type(error).__name__,
+        http_status if http_status is not None else "unavailable",
+        _sanitize_error_message(message),
+    )
 
 
 class EmailDeliveryError(RuntimeError):
@@ -120,6 +166,12 @@ class ResendEmailSender(EmailSender):
             or "\n" in api_key
             or not sender
         ):
+            logger.warning(
+                "Resend email service is not configured: api_key_present=%s "
+                "email_from_address_present=%s",
+                bool(api_key and api_key.strip()),
+                bool(sender and sender.strip()),
+            )
             raise EmailDeliveryError("Email service is not configured")
 
         payload = json.dumps(
@@ -140,13 +192,28 @@ class ResendEmailSender(EmailSender):
             method="POST",
         )
 
+        response_status = None
         try:
             with _open_resend_request(request) as response:
+                response_status = response.getcode()
                 result = json.loads(response.read())
-        except (URLError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+        except HTTPError as exc:
+            _log_resend_failure(exc, http_status=exc.code)
+            raise EmailDeliveryError("Email delivery is unavailable") from None
+        except (URLError, OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            _log_resend_failure(exc, http_status=response_status)
+            raise EmailDeliveryError("Email delivery is unavailable") from None
+        except Exception as exc:
+            _log_resend_failure(exc, http_status=response_status)
             raise EmailDeliveryError("Email delivery is unavailable") from None
 
         if not isinstance(result, dict) or not isinstance(result.get("id"), str):
+            logger.warning(
+                "Resend email request failed: exception_type=InvalidProviderResponse "
+                "http_status=%s message=%s",
+                response_status if response_status is not None else "unavailable",
+                "Successful response did not contain an email id",
+            )
             raise EmailDeliveryError("Email provider returned an invalid response")
 
     def send_otp(self, *, email: str, otp: str, purpose: str) -> None:
@@ -170,6 +237,12 @@ class ResendEmailSender(EmailSender):
 def create_email_sender(settings: Settings) -> EmailSender:
     if settings.email_provider == "resend":
         if not settings.resend_api_key or not settings.email_from_address:
+            logger.warning(
+                "Resend email service is not configured: api_key_present=%s "
+                "email_from_address_present=%s",
+                bool(settings.resend_api_key and settings.resend_api_key.strip()),
+                bool(settings.email_from_address and settings.email_from_address.strip()),
+            )
             raise EmailDeliveryError("Email service is not configured")
         return ResendEmailSender(settings)
     if not settings.smtp_host or not settings.smtp_from_email:
