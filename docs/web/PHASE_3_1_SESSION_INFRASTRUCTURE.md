@@ -263,6 +263,30 @@ failure mapping. It is not part of `npm test`.
 PostgreSQL integration test is therefore **BLOCKED**, not passed. Unit tests remain mock-based and
 must not be reported as PostgreSQL integration evidence.
 
+## Backend source contract verification
+
+Source verification is complete for the application contract, but deployment evidence remains
+blocked:
+
+- `REFRESH_TOKEN_TTL_DAYS` has a source/default of 30 days, but actual staging/production
+  configuration is not proven.
+- Refresh uses opaque random tokens, SHA-256 lookup, rotation, `ROTATED` replay detection, and
+  family-wide `REUSE` revocation. Logout revokes only the supplied refresh row for the authenticated
+  user.
+- Registration flow is request OTP -> optional explicit verify -> account. Account creation itself
+  invokes verify, so a separate verify call is not required. Account consumes only a `VERIFIED`
+  challenge.
+- A new request invalidates the prior `PENDING` challenge after cooldown. Email failure maps to
+  `503`, after the challenge has already been committed as `PENDING`.
+- Auth/workspace endpoints are `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me`,
+  `/workspaces`, and `/workspaces/{workspace_id}`. Read access uses personal ownership or active
+  team membership; SUPER_ADMIN has special team visibility.
+
+The relevant backend integration tests could not execute because
+`TUNTAS_TEST_DATABASE_URL` was absent. The local test run reported 37 skips. A separate unit run
+reported 48 passes for OTP API/verifier/client-IP/config behavior. These results do not prove a
+PostgreSQL deployment or actual FastAPI staging behavior.
+
 Before Phase 3.2 login:
 
 1. Confirm the staging project and execute the two provisioning steps only by the database owner.

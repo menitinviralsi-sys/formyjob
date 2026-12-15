@@ -2,7 +2,7 @@
 
 Tanggal: 15 Desember 2026
 
-Status: **DESAIN DIREKOMENDASIKAN; IMPLEMENTASI DAN JALUR IP OTP BLOCKED**
+Status: **KONTRAK SOURCE BACKEND TERVERIFIKASI; INFRASTRUKTUR DAN JALUR IP OTP BLOCKED**
 
 ## 1. Keputusan ringkas
 
@@ -359,6 +359,126 @@ melewati jalur yang dipilih, serta konfigurasi trusted peer backend menolak requ
 memalsukan `CF-Connecting-IP`. Perubahan runtime `TRUSTED_PROXY_IPS` atau backend di masa depan
 memerlukan approval terpisah dan tidak dilakukan pada Gate 0.
 
+## 10A. Verifikasi source backend dan kontrak aplikasi
+
+Bagian ini merupakan bukti source code lokal dan test source. Ia tidak membuktikan konfigurasi
+staging/production, koneksi database, atau perilaku deployment.
+
+### Refresh token dan G0-06
+
+`Settings.refresh_token_ttl_days` memiliki default 30 hari dan batas 1–365 hari
+([config.py](../../backend/app/core/config.py#L76)). Nilai ini dibaca dari
+environment Pydantic; `backend/.env.example` dan `.env.staging.example` menyatakan 30 hari.
+Saat login maupun refresh, token baru dibuat dengan `expires_at = now + configured days`
+([authentication.py](../../backend/app/services/authentication.py#L292),
+[authentication.py](../../backend/app/services/authentication.py#L384)).
+Karena itu:
+
+- **TTL source/default aktual:** 30 hari.
+- **TTL deployment aktual:** **OPEN**. Nilai environment Render/staging belum diperiksa dan tidak
+  boleh diasumsikan sama dengan default.
+- **Kebijakan absolute 30 hari staging:** hanya boleh dikonfigurasi jika deployment backend
+  membuktikan refresh-token TTL minimal 30 hari. Jika setting aktual lebih pendek, BFF absolute
+  TTL harus lebih pendek.
+
+Tidak ada token JWT refresh; refresh token adalah random opaque 48-byte URL-safe, hanya hash SHA-256
+yang disimpan (`authentication.py`:42, `authentication.py`:292). Access token tetap JWT dengan TTL
+access 15 menit dari source default.
+
+### Rotasi, reuse detection, logout, dan G0-07
+
+Refresh mengambil row refresh dengan `SELECT ... FOR UPDATE`, mengeluarkan token baru, menandai
+incoming `ROTATED`, dan menyimpan `replaced_by_session_id`
+([authentication.py](../../backend/app/services/authentication.py#L334)).
+Jika token yang sudah `ROTATED` dipakai ulang, backend mengubah semua row aktif dalam family
+menjadi `REUSE`; token lama dan token baru dalam family tersebut ditolak
+([authentication.py](../../backend/app/services/authentication.py#L355)).
+Test source memverifikasi satu success dan satu rejection pada concurrent refresh, serta replay
+token lama yang menghapus kemampuan token baru
+[test_auth_identity.py](../../backend/tests/integration/test_auth_identity.py#L289),
+[test_auth_identity.py](../../backend/tests/integration/test_auth_identity.py#L370).
+
+Logout memerlukan Bearer access token dan refresh token. Ia hanya mencabut row refresh milik
+`current_user_id`; token yang tidak ditemukan adalah idempotent, sedangkan row aktif ditandai
+`LOGOUT` ([authentication.py](../../backend/app/services/authentication.py#L431),
+[auth.py](../../backend/app/api/auth.py#L85)). Tidak ada logout-all atau
+access-token revocation.
+
+Jika refresh request timeout atau hasilnya ambigu, FastAPI tidak memiliki mekanisme untuk
+mengetahui apakah backend telah berhasil memutar token. BFF Phase 3.1 membatalkan callback,
+menandai session `UNCERTAIN`, menghapus ciphertext, dan tidak mengulang refresh lama
+[refresh-coordinator.ts](../../web/src/lib/bff/refresh-coordinator.ts#L144),
+[session-infrastructure.test.ts](../../web/src/lib/bff/session-infrastructure.test.ts#L791).
+Karena itu G0-07 dinyatakan **VERIFIED untuk kontrak source**; pengujian deployment FastAPI aktual
+tetap diperlukan sebelum Phase 3.2.
+
+### Kontrak registrasi OTP
+
+Urutan source yang benar:
+
+1. `POST /api/v1/registration/otp/request` membuat challenge `PENDING`, purpose
+   `REGISTRATION`, expiry 300 detik dari setting default, lalu mengirim OTP
+   ([account_registration.py](../../backend/app/services/account_registration.py#L205)).
+2. `POST /api/v1/registration/otp/verify` adalah optional explicit verification. Ia memerlukan
+   challenge `PENDING`, mengubahnya menjadi `VERIFIED`, dan menolak expiry/attempt/purpose/key
+   ([account_registration.py](../../backend/app/services/account_registration.py#L294)).
+3. `POST /api/v1/registration/account` tidak mengharuskan pemanggilan verify terpisah. Service
+   `register_personal_account()` memanggil `verify_registration_otp()` sendiri, lalu mencari
+   challenge `VERIFIED`, mengonsumsi dengan status `CONSUMED`, dan membuat user + personal workspace
+   ([account_registration.py](../../backend/app/services/account_registration.py#L559),
+   [account_registration.py](../../backend/app/services/account_registration.py#L582)).
+
+| Endpoint | Request | Status/response aktual |
+|---|---|---|
+| `POST /api/v1/registration/otp/request` | `{email}`; `CF-Connecting-IP` wajib jika source cloudflare | `202` generic status; `400` client identity; `429` rate/cooldown; `503` email unavailable |
+| `POST /api/v1/registration/otp/verify` | `{email, otp}` | `200` `{"status":"VERIFIED"}`; `410` expired; `429` attempt limit; `422` invalid |
+| `POST /api/v1/registration/account` | `{email, otp, password, confirm_password}` | `200` id/email/global_role; `409` duplicate; `422` registration/OTP error; `500` provisioning failed |
+
+Request OTP baru dengan cooldown telah lewat mengubah challenge `PENDING` lama menjadi
+`INVALIDATED`, lalu membuat challenge baru `PENDING`
+([account_registration.py](../../backend/app/services/account_registration.py#L230)).
+Challenge purpose dibatasi `REGISTRATION` atau `INVITATION_ACCEPTANCE`; status dibatasi
+`PENDING`, `VERIFIED`, `EXPIRED`, `CONSUMED`, atau `INVALIDATED`
+([auth.py](../../backend/app/db/models/auth.py#L206)).
+
+Jika email gagal dikirim, challenge sudah di-commit sebagai `PENDING` sebelum sender dipanggil.
+API mengembalikan `503 Email service is unavailable`
+([account_registration.py](../../backend/app/services/account_registration.py#L276),
+[account_registration.py](../../backend/app/api/account_registration.py#L73)).
+Unit test source membuktikan mapping `503`; persistence challenge setelah failure belum diuji
+karena database integration lokal tidak tersedia
+[test_registration_client_ip_api.py](../../backend/tests/unit/test_registration_client_ip_api.py#L53).
+
+### Kontrak autentikasi dan workspace yang tersedia
+
+| Endpoint | Request | Response/error aktual | Otorisasi |
+|---|---|---|---|
+| `POST /api/v1/auth/login` | `{email, password}`; extra fields ditolak | `200` TokenResponse; `401` invalid credentials; `503` database/runtime | Publik |
+| `POST /api/v1/auth/refresh` | `{refresh_token}` | `200` TokenResponse; `401` invalid/expired/reused; `503` database/runtime | Publik |
+| `POST /api/v1/auth/logout` | Bearer access + `{refresh_token}` | `204`; refresh tidak ditemukan tetap idempotent | Bearer access aktif |
+| `GET /api/v1/auth/me` | Bearer access | `200` user id/email/global_role/status/last_login; `401` missing/invalid/expired; `403` inactive | Bearer access aktif |
+| `GET /api/v1/workspaces` | Tidak ada body | `200` personal + team workspace summaries | Bearer access aktif |
+| `GET /api/v1/workspaces/{workspace_id}` | Path UUID | `200` detail; `404` workspace tidak ditemukan/tidak berhak | Personal owner atau active team member; SUPER_ADMIN dapat melihat active/closed team workspace |
+
+`SUPER_ADMIN` dapat list/detail semua team workspace, bahkan tanpa membership; workspace role
+menjadi `null` jika tidak menjadi member
+[workspaces.py](../../backend/app/api/workspaces.py#L71),
+[workspaces.py](../../backend/app/api/workspaces.py#L160).
+Global role `ADMIN` bukan bypass untuk list/detail. Untuk mutasi workspace, `ADMIN` hanya dapat
+administrasi melalui active `WorkspaceAdminScope`, sedangkan workspace `OWNER`/`ADMIN` dapat
+administrasi berdasarkan membership
+[auth.py](../../backend/app/api/dependencies/auth.py#L130).
+Global role `MEMBER` dan `PERSONAL` mengikuti membership/personal ownership. `OWNER` adalah
+workspace role, bukan global role.
+
+### Hasil test source verification
+
+- 48 unit test backend lulus untuk OTP API, OTP verifier, client IP, dan config.
+- 37 integration test backend relevan **SKIPPED** karena `TUNTAS_TEST_DATABASE_URL` tidak
+  dikonfigurasi. Karena itu refresh rotation/reuse, OTP lifecycle, account provisioning, dan
+  workspace authorization belum dijalankan pada database terisolasi.
+- Web lint/typecheck/test dan `git diff --check` dijalankan pada langkah verifikasi berikutnya.
+
 ## 11. Environment variables
 
 Phase 3.1 memvalidasi variabel runtime berikut. Tidak ada nilai secret, DSN, role, origin, atau
@@ -407,8 +527,8 @@ di secret store provider setelah Gate 0 disetujui.
 | G0-03 | **BLOCKED** | Tidak ada pemeriksaan Render/Cloudflare atau direct-origin request. Tidak ada perubahan DNS/infrastruktur. | Buktikan hostname/Proxy/TLS dan origin restriction. Uji dari klien eksternal terhadap hostname Cloudflare dan direct Render `onrender.com`; direct access harus ditolak oleh mekanisme yang disetujui. Simpan hasil redacted. | Cloudflare dan Render owner. |
 | G0-04 | **BLOCKED** | Immediate peer FastAPI dan trusted header chain belum diamati; `TRUSTED_PROXY_IPS` harus tetap kosong. | Dari staging, rekam peer socket dan header chain secara redacted; uji spoof `CF-Connecting-IP` dan `X-Forwarded-For` melalui edge serta bypass. Aktifkan trust hanya melalui approval backend terpisah setelah peer range pasti. | Backend/FastAPI owner. |
 | G0-05 | **BLOCKED** | Jalur BFF→FastAPI belum diuji; kode tidak meneruskan header IP browser. | Kirim controlled request dari BFF staging ke FastAPI, cocokkan client/peer/header chain, dan buktikan rute serta hasil spoof resistance. Jangan meneruskan `CF-Connecting-IP` dari browser. | Web, Render, dan backend owner. |
-| G0-06 | **OPEN** | Permintaan ini menetapkan kebijakan staging: idle 7 hari; absolute 30 hari hanya jika backend refresh TTL ≥30 hari; restore menginvalidasi semua session; cookie HttpOnly/Secure/Lax; AES-256-GCM. Tidak ada nilai konfigurasi atau keputusan produksi. | Backend owner membuktikan refresh-token TTL aktual dari konfigurasi/response staging. Pemilik menyetujui penerapan nilai staging dan restore runbook; jangan set 30 hari sebelum bukti TTL. | Product/security owner dan backend owner. |
-| G0-07 | **BLOCKED** | Unit test Phase 3.1 membuktikan state `UNCERTAIN`, ciphertext dihapus, dan callback lama tidak diulang. Namun perilaku refresh FastAPI nyata, retry, timeout, dan reuse detection belum diuji. | Jalankan controlled staging test pada endpoint refresh aktual; buktikan satu callback, respons `401`/timeout/ambiguous, dan bahwa token lama tidak dipakai ulang. Bila backend menyediakan idempotency/status API, evaluasi sebagai keputusan terpisah. | Backend/FastAPI owner dan web operator. |
+| G0-06 | **OPEN** | Source config/default menyatakan 30 hari dan setting environment dapat menggantinya. `backend/.env.staging.example` juga menyatakan 30 hari. Deployment staging/production belum dibuktikan. | Backend owner mengambil redacted evidence dari deployment/config actual; verifikasi `REFRESH_TOKEN_TTL_DAYS` dan response refresh; pemilik menyetujui nilai staging. | Product/security owner dan backend owner. |
+| G0-07 | **VERIFIED** | Source FastAPI membuktikan refresh non-idempotent, old token `ROTATED`, replay family `REUSE`, dan logout revoke. BFF source/unit test membuktikan ambiguous timeout menjadi `UNCERTAIN` dan no-retry. | Deployment test tetap diperlukan untuk FastAPI timeout/response ambiguity; ini bukan blocker source-contract, tetapi tetap blocker sebelum Phase 3.2. | Backend/FastAPI owner dan web operator. |
 | G0-08 | **BLOCKED** | Tidak ada database staging terisolasi/DSN test; tidak ada p95 atau pengukuran pool. | Setelah database terisolasi tersedia, uji beban terbatas dengan total instance dan pool API+web; ukur koneksi aggregate, p95, timeout dan readiness. Sesuaikan pool budget tanpa mengubah kapasitas production. | Supabase, Render, dan web operator. |
 | G0-09 | **RISK** | Store down saat logout tidak dapat menjamin row terhapus; cookie clear tidak mencabut salinan cookie yang dicuri. | Fail-closed 503, pemulihan row `REFRESHING`/expired, dan kebijakan operasi untuk revokasi setelah database pulih. |
 
@@ -419,10 +539,11 @@ setelah restore.
 
 ## 13. Urutan implementasi Phase 3.1–3.6
 
-Gate 0 belum ditutup. Atas permintaan persiapan staging, kebijakan staging dan template verifikasi
-telah didokumentasikan, tetapi provisioning SQL dan migration tidak dijalankan. G0-01 sampai G0-05
-serta G0-08 tetap BLOCKED; G0-06 masih OPEN menunggu bukti refresh TTL; G0-07 tetap BLOCKED
-sampai perilaku refresh backend nyata diuji. Rincian hasil dan blocker ada di
+Gate 0 belum ditutup. Source backend untuk refresh TTL/rotation/reuse, OTP, auth, dan workspace
+telah diverifikasi. Provisioning SQL dan migration tidak dijalankan. G0-01 sampai G0-05 serta
+G0-08 tetap BLOCKED; G0-06 tetap OPEN menunggu bukti deployment TTL; G0-07 VERIFIED untuk
+kontrak source, tetapi deployment test masih diperlukan sebelum Phase 3.2. Rincian hasil dan
+blocker ada di
 [PHASE_3_1_SESSION_INFRASTRUCTURE.md](./PHASE_3_1_SESSION_INFRASTRUCTURE.md).
 
 ### Phase 3.1 — Session infrastructure
