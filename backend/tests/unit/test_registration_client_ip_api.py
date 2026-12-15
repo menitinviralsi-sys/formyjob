@@ -1,8 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api import account_registration as account_registration_api
 from app.core.config import Settings, get_settings
 from app.main import app
+from app.services.account_registration import OtpAttemptLimit
 
 
 @pytest.fixture(autouse=True)
@@ -68,3 +70,35 @@ def test_registration_otp_request_returns_503_when_email_provider_is_unconfigure
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Email service is unavailable"}
+
+
+def test_registration_otp_request_returns_429_when_rate_limited(monkeypatch):
+    settings = Settings(
+        database_url="postgresql+psycopg://tuntas:test@127.0.0.1:5432/tuntas",
+        app_env="test",
+        client_ip_source="cloudflare",
+        client_ip_require_header=True,
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    monkeypatch.setattr(account_registration_api, "_sender", lambda _: object())
+
+    def raise_attempt_limit(*args, **kwargs):
+        raise OtpAttemptLimit("Rate limit has been reached")
+
+    monkeypatch.setattr(
+        account_registration_api,
+        "request_registration_otp",
+        raise_attempt_limit,
+    )
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/v1/registration/otp/request",
+        json={"email": "rate-limit-test@example.com"},
+        headers={"CF-Connecting-IP": "198.51.100.21"},
+    )
+
+    assert response.status_code == 429
+    assert response.json() == {
+        "detail": "Please wait before requesting another code"
+    }

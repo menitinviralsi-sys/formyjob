@@ -85,12 +85,12 @@ def registration_otp_request(
             email=str(request.email),
             source_ip=source_ip,
         )
-    except (EmailDeliveryError, OtpResendCooldown) as exc:
-        if isinstance(exc, OtpResendCooldown):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Please wait before requesting another code",
-            ) from exc
+    except (OtpAttemptLimit, OtpResendCooldown) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Please wait before requesting another code",
+        ) from exc
+    except EmailDeliveryError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Email service is unavailable",

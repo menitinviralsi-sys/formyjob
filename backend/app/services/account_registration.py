@@ -214,9 +214,6 @@ def request_registration_otp(
     now = datetime.now(timezone.utc)
     digits = settings.registration_otp_digits
     otp = "".join(str(randbelow(10)) for _ in range(digits))
-    expires_at = now + timedelta(
-        seconds=settings.registration_otp_expiration_seconds
-    )
 
     with session_factory() as session:
         try:
@@ -233,22 +230,24 @@ def request_registration_otp(
                 select(RegistrationOtpChallenge)
                 .where(
                     RegistrationOtpChallenge.email_normalized == normalized,
+                    RegistrationOtpChallenge.purpose == "REGISTRATION",
                     RegistrationOtpChallenge.status == "PENDING",
                 )
                 .order_by(RegistrationOtpChallenge.created_at.desc())
                 .with_for_update()
             ).first()
+            issued_at = datetime.now(timezone.utc)
             if active is not None:
                 if active.last_sent_at + timedelta(
                     seconds=settings.registration_otp_resend_cooldown_seconds
-                ) > now:
+                ) > issued_at:
                     session.commit()
                     raise OtpResendCooldown(
                         "Please wait before requesting another verification code"
                     )
                 active.status = "INVALIDATED"
-                active.invalidated_at = now
-                active.updated_at = now
+                active.invalidated_at = issued_at
+                active.updated_at = issued_at
 
             challenge_id = uuid4()
             challenge = RegistrationOtpChallenge(
@@ -266,10 +265,13 @@ def request_registration_otp(
                 status="PENDING",
                 failed_attempts=0,
                 resend_count=1 if active is None else active.resend_count + 1,
-                last_sent_at=now,
-                expires_at=expires_at,
-                created_at=now,
-                updated_at=now,
+                last_sent_at=issued_at,
+                expires_at=issued_at
+                + timedelta(
+                    seconds=settings.registration_otp_expiration_seconds
+                ),
+                created_at=issued_at,
+                updated_at=issued_at,
             )
             session.add(challenge)
             session.commit()
@@ -314,6 +316,7 @@ def verify_registration_otp(
                 select(RegistrationOtpChallenge)
                 .where(
                     RegistrationOtpChallenge.email_normalized == normalized,
+                    RegistrationOtpChallenge.purpose == "REGISTRATION",
                     RegistrationOtpChallenge.status == "PENDING",
                 )
                 .order_by(RegistrationOtpChallenge.created_at.desc())
@@ -322,15 +325,16 @@ def verify_registration_otp(
             if challenge is None:
                 session.commit()
                 raise OtpInvalid("Invalid verification code")
-            if challenge.expires_at <= now:
+            checked_at = datetime.now(timezone.utc)
+            if challenge.expires_at <= checked_at:
                 challenge.status = "EXPIRED"
-                challenge.updated_at = now
+                challenge.updated_at = checked_at
                 session.commit()
                 raise OtpExpired("Verification code has expired")
             if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                 challenge.status = "INVALIDATED"
-                challenge.invalidated_at = now
-                challenge.updated_at = now
+                challenge.invalidated_at = checked_at
+                challenge.updated_at = checked_at
                 session.commit()
                 raise OtpAttemptLimit("Verification attempt limit reached")
 
@@ -339,8 +343,8 @@ def verify_registration_otp(
                 raise OtpInvalid("Invalid verification purpose")
             if challenge.verifier_key_version != 1:
                 challenge.status = "INVALIDATED"
-                challenge.invalidated_at = now
-                challenge.updated_at = now
+                challenge.invalidated_at = checked_at
+                challenge.updated_at = checked_at
                 session.commit()
                 raise OtpInvalid("Verification key is no longer valid")
             candidate = _otp_verifier(
@@ -352,16 +356,16 @@ def verify_registration_otp(
             )
             if not hmac.compare_digest(candidate, challenge.verifier_hash):
                 challenge.failed_attempts += 1
-                challenge.updated_at = now
+                challenge.updated_at = checked_at
                 if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                     challenge.status = "INVALIDATED"
-                    challenge.invalidated_at = now
+                    challenge.invalidated_at = checked_at
                 session.commit()
                 raise OtpInvalid("Invalid verification code")
 
             challenge.status = "VERIFIED"
-            challenge.verified_at = now
-            challenge.updated_at = now
+            challenge.verified_at = checked_at
+            challenge.updated_at = checked_at
             session.commit()
         except Exception:
             session.rollback()
@@ -380,9 +384,6 @@ def request_invitation_otp(
     now = datetime.now(timezone.utc)
     digits = settings.registration_otp_digits
     otp = "".join(str(randbelow(10)) for _ in range(digits))
-    expires_at = now + timedelta(
-        seconds=settings.registration_otp_expiration_seconds
-    )
 
     with session_factory() as session:
         try:
@@ -415,17 +416,18 @@ def request_invitation_otp(
                 .order_by(RegistrationOtpChallenge.created_at.desc())
                 .with_for_update()
             )
+            issued_at = datetime.now(timezone.utc)
             if active is not None:
                 if active.last_sent_at + timedelta(
                     seconds=settings.registration_otp_resend_cooldown_seconds
-                ) > now:
+                ) > issued_at:
                     session.commit()
                     raise OtpResendCooldown(
                         "Please wait before requesting another verification code"
                     )
                 active.status = "INVALIDATED"
-                active.invalidated_at = now
-                active.updated_at = now
+                active.invalidated_at = issued_at
+                active.updated_at = issued_at
             challenge_id = uuid4()
             challenge = RegistrationOtpChallenge(
                 id=challenge_id,
@@ -442,10 +444,13 @@ def request_invitation_otp(
                 status="PENDING",
                 failed_attempts=0,
                 resend_count=1 if active is None else active.resend_count + 1,
-                last_sent_at=now,
-                expires_at=expires_at,
-                created_at=now,
-                updated_at=now,
+                last_sent_at=issued_at,
+                expires_at=issued_at
+                + timedelta(
+                    seconds=settings.registration_otp_expiration_seconds
+                ),
+                created_at=issued_at,
+                updated_at=issued_at,
             )
             session.add(challenge)
             session.commit()
@@ -499,21 +504,22 @@ def verify_invitation_otp(
             if challenge is None:
                 session.commit()
                 raise OtpInvalid("Invalid verification code")
-            if challenge.expires_at <= now:
+            checked_at = datetime.now(timezone.utc)
+            if challenge.expires_at <= checked_at:
                 challenge.status = "EXPIRED"
-                challenge.updated_at = now
+                challenge.updated_at = checked_at
                 session.commit()
                 raise OtpExpired("Verification code has expired")
             if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                 challenge.status = "INVALIDATED"
-                challenge.invalidated_at = now
-                challenge.updated_at = now
+                challenge.invalidated_at = checked_at
+                challenge.updated_at = checked_at
                 session.commit()
                 raise OtpAttemptLimit("Verification attempt limit reached")
             if challenge.verifier_key_version != 1:
                 challenge.status = "INVALIDATED"
-                challenge.invalidated_at = now
-                challenge.updated_at = now
+                challenge.invalidated_at = checked_at
+                challenge.updated_at = checked_at
                 session.commit()
                 raise OtpInvalid("Verification key is no longer valid")
             candidate = _otp_verifier(
@@ -525,22 +531,22 @@ def verify_invitation_otp(
             )
             if not hmac.compare_digest(candidate, challenge.verifier_hash):
                 challenge.failed_attempts += 1
-                challenge.updated_at = now
+                challenge.updated_at = checked_at
                 if challenge.failed_attempts >= settings.registration_otp_max_attempts:
                     challenge.status = "INVALIDATED"
-                    challenge.invalidated_at = now
+                    challenge.invalidated_at = checked_at
                 session.commit()
                 raise OtpInvalid("Invalid verification code")
             challenge.status = "VERIFIED"
-            challenge.verified_at = now
-            challenge.updated_at = now
+            challenge.verified_at = checked_at
+            challenge.updated_at = checked_at
             grant = OtpVerificationGrant(
                 id=grant_id,
                 challenge_id=challenge.id,
                 email_normalized=normalized,
                 purpose="INVITATION_ACCEPTANCE",
-                expires_at=now + timedelta(minutes=10),
-                created_at=now,
+                expires_at=checked_at + timedelta(minutes=10),
+                created_at=checked_at,
             )
             session.add(grant)
             session.commit()
@@ -565,7 +571,6 @@ def register_personal_account(
         email=normalized,
         otp=otp,
     )
-    now = datetime.now(timezone.utc)
     user_id = uuid4()
     workspace_id = uuid4()
 
@@ -575,6 +580,7 @@ def register_personal_account(
                 select(RegistrationOtpChallenge)
                 .where(
                     RegistrationOtpChallenge.email_normalized == normalized,
+                    RegistrationOtpChallenge.purpose == "REGISTRATION",
                     RegistrationOtpChallenge.status == "VERIFIED",
                 )
                 .order_by(RegistrationOtpChallenge.created_at.desc())
@@ -582,6 +588,9 @@ def register_personal_account(
             ).first()
             if challenge is None:
                 raise OtpInvalid("Email verification is required")
+            consumed_at = datetime.now(timezone.utc)
+            if challenge.expires_at <= consumed_at:
+                raise OtpExpired("Verification code has expired")
             existing = session.scalar(
                 select(User.id).where(User.email == normalized)
             )
@@ -610,8 +619,8 @@ def register_personal_account(
             session.flush()
 
             challenge.status = "CONSUMED"
-            challenge.consumed_at = now
-            challenge.updated_at = now
+            challenge.consumed_at = consumed_at
+            challenge.updated_at = consumed_at
 
             session.add(
                 ActivityLog(
