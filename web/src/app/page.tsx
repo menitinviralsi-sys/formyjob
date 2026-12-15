@@ -1,0 +1,273 @@
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
+import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
+import WorkOutlineRoundedIcon from "@mui/icons-material/WorkOutlineRounded";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
+import Chip from "@mui/material/Chip";
+import Container from "@mui/material/Container";
+import Divider from "@mui/material/Divider";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+
+import { FormyJobLogo } from "@/components/brand/FormyJobLogo";
+import { LinkButton } from "@/components/ui/LinkButton";
+
+const foundations = [
+  "Next.js App Router",
+  "TypeScript strict",
+  "MUI theme terpusat",
+  "App shell responsif",
+];
+
+const features = [
+  {
+    title: "Pekerjaan",
+    description:
+      "Catat pekerjaan, prioritas, pemilik, tenggat waktu, dan riwayat aktivitas dalam satu konteks.",
+    icon: WorkOutlineRoundedIcon,
+  },
+  {
+    title: "Tugas",
+    description:
+      "Pecah pekerjaan menjadi tugas yang dapat dipantau status dan penanggung jawabnya.",
+    icon: TaskAltOutlinedIcon,
+  },
+  {
+    title: "Tindak lanjut",
+    description:
+      "Jaga pekerjaan tetap bergerak melalui tindak lanjut yang terjadwal dan terdokumentasi.",
+    icon: EventNoteOutlinedIcon,
+  },
+];
+
+export default function HomePage() {
+  return (
+    <Box component="main">
+      <Box
+        sx={{
+          position: "relative",
+          overflow: "hidden",
+          color: "#FFFFFF",
+          backgroundColor: "#172554",
+          backgroundImage:
+            "radial-gradient(circle at 85% 15%, rgba(37, 99, 235, 0.55), transparent 32%), radial-gradient(circle at 10% 100%, rgba(37, 99, 235, 0.22), transparent 36%)",
+        }}
+      >
+        <Container maxWidth="lg" sx={{ position: "relative", py: { xs: 6, md: 9 } }}>
+          <Stack
+            direction={{ xs: "column", md: "row" }}
+            spacing={{ xs: 5, md: 6 }}
+            sx={{
+              justifyContent: "space-between",
+              alignItems: { xs: "flex-start", md: "center" },
+            }}
+          >
+            <Box sx={{ maxWidth: 700 }}>
+              <Chip
+                label="Phase 1 · Web Foundation"
+                size="small"
+                sx={{
+                  color: "#DBEAFE",
+                  borderColor: "rgba(255,255,255,0.24)",
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                }}
+                variant="outlined"
+              />
+              <Box sx={{ mt: 3 }}>
+                <FormyJobLogo variant="dark" width={220} priority />
+              </Box>
+              <Typography
+                variant="h2"
+                component="h1"
+                sx={{
+                  mt: 4,
+                  maxWidth: 640,
+                  fontSize: { xs: "2.35rem", sm: "3rem", md: "3.6rem" },
+                }}
+              >
+                Atur pekerjaan. Jaga tindak lanjut.
+              </Typography>
+              <Typography
+                sx={{
+                  mt: 2.5,
+                  maxWidth: 620,
+                  color: "rgba(255,255,255,0.78)",
+                  fontSize: { xs: "1rem", sm: "1.1rem" },
+                }}
+              >
+                FormyJob mengelola pekerjaan, tugas, tindak lanjut, dan
+                workspace untuk individu maupun tim.
+              </Typography>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.5}
+                sx={{ mt: 4 }}
+              >
+                <LinkButton
+                  href="/login"
+                  variant="contained"
+                  size="large"
+                  endIcon={<ArrowForwardRoundedIcon />}
+                >
+                  Masuk
+                </LinkButton>
+                <LinkButton
+                  href="/register"
+                  variant="outlined"
+                  size="large"
+                  sx={{
+                    color: "#FFFFFF",
+                    borderColor: "rgba(255,255,255,0.42)",
+                    "&:hover": {
+                      borderColor: "#FFFFFF",
+                      backgroundColor: "rgba(255,255,255,0.06)",
+                    },
+                  }}
+                >
+                  Daftar
+                </LinkButton>
+              </Stack>
+            </Box>
+
+            <Card
+              sx={{
+                width: { xs: "100%", md: 360 },
+                color: "#FFFFFF",
+                borderColor: "rgba(255,255,255,0.16)",
+                backgroundColor: "rgba(255,255,255,0.08)",
+                backdropFilter: "blur(8px)",
+              }}
+            >
+              <CardContent sx={{ p: 3 }}>
+                <Typography
+                  variant="overline"
+                  sx={{ color: "rgba(255,255,255,0.62)" }}
+                >
+                  Status fondasi
+                </Typography>
+                <Typography variant="h6" sx={{ mt: 0.5 }}>
+                  Kerangka web siap dikembangkan
+                </Typography>
+                <Stack spacing={1.25} sx={{ mt: 2 }}>
+                  {foundations.map((item) => (
+                    <Stack
+                      key={item}
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: "center" }}
+                    >
+                      <Box
+                        sx={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: "50%",
+                          backgroundColor: "#16A34A",
+                        }}
+                      />
+                      <Typography
+                        variant="body2"
+                        sx={{ color: "rgba(255,255,255,0.82)" }}
+                      >
+                        {item}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+                <Divider
+                  sx={{ my: 2.5, borderColor: "rgba(255,255,255,0.14)" }}
+                />
+                <Typography
+                  variant="caption"
+                  sx={{ color: "rgba(255,255,255,0.62)" }}
+                >
+                  Autentikasi dan data API belum diaktifkan pada fase ini.
+                </Typography>
+              </CardContent>
+            </Card>
+          </Stack>
+        </Container>
+      </Box>
+
+      <Container maxWidth="lg" sx={{ py: { xs: 6, md: 8 } }}>
+        <Alert severity="info" variant="outlined" sx={{ mb: 5 }}>
+          Fase 1 hanya menyiapkan fondasi antarmuka. Halaman Masuk, Daftar, dan
+          Dashboard masih berupa placeholder yang ditandai jelas; tidak ada
+          autentikasi atau data pekerjaan palsu.
+        </Alert>
+
+        <Typography variant="h4" component="h2">
+          Fondasi untuk alur kerja yang terstruktur
+        </Typography>
+        <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 720 }}>
+          Antarmuka disusun mengikuti hierarki pekerjaan, tugas, dan tindak
+          lanjut yang sudah menjadi dasar aplikasi FormyJob.
+        </Typography>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" },
+            gap: 2.5,
+            mt: 3.5,
+          }}
+        >
+          {features.map((feature) => {
+            const Icon = feature.icon;
+
+            return (
+              <Card key={feature.title}>
+                <CardContent sx={{ p: 3 }}>
+                  <Box
+                    sx={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 2,
+                      display: "grid",
+                      placeItems: "center",
+                      color: "primary.main",
+                      backgroundColor: "rgba(37, 99, 235, 0.08)",
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                  </Box>
+                  <Typography variant="h6" sx={{ mt: 2 }}>
+                    {feature.title}
+                  </Typography>
+                  <Typography color="text.secondary" sx={{ mt: 1 }}>
+                    {feature.description}
+                  </Typography>
+                  <Chip
+                    label="Menyusul"
+                    size="small"
+                    variant="outlined"
+                    sx={{ mt: 2.5 }}
+                  />
+                </CardContent>
+              </Card>
+            );
+          })}
+        </Box>
+      </Container>
+
+      <Box component="footer" sx={{ borderTop: 1, borderColor: "divider", py: 3 }}>
+        <Container maxWidth="lg">
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1}
+            sx={{ justifyContent: "space-between" }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              © 2026 FormyJob
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              app.formyjob.my.id · Phase 1
+            </Typography>
+          </Stack>
+        </Container>
+      </Box>
+    </Box>
+  );
+}
