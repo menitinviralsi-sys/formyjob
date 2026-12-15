@@ -130,7 +130,10 @@ export function PreviewTable({
                           display: column.hideOnMobile
                             ? { xs: "none", md: "table-cell" }
                             : undefined,
-                          minWidth: column.key === "title" ? 220 : undefined,
+                          minWidth:
+                            column.key === "title"
+                              ? { xs: 160, md: 220 }
+                              : undefined,
                         }}
                       >
                         <Typography
@@ -145,6 +148,9 @@ export function PreviewTable({
                           }
                           sx={{
                             fontWeight: column.key === "title" ? 600 : 400,
+                            overflowWrap: "anywhere",
+                            wordBreak: "break-word",
+                            whiteSpace: "normal",
                           }}
                         >
                           {String(row[column.key] ?? "—")}

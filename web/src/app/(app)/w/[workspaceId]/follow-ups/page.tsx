@@ -32,7 +32,11 @@ export default async function FollowUpsPage({ params }: FollowUpsPageProps) {
         rows={followUps}
         columns={[
           { key: "title", label: "Tindak lanjut" },
-          { key: "channel", label: "Saluran" },
+          {
+            key: "channel",
+            label: "Saluran",
+            hideOnMobile: true,
+          },
           { key: "status", label: "Status" },
           { key: "dueAt", label: "Tenggat", hideOnMobile: true },
         ]}
