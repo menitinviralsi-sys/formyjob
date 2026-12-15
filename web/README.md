@@ -1,7 +1,8 @@
 # FormyJob Web
 
-Fondasi aplikasi web FormyJob. Fase 1 hanya menyiapkan kerangka antarmuka, design
-system, dan konfigurasi awal. Autentikasi dan integrasi API belum diaktifkan.
+Fondasi aplikasi web FormyJob. Phase 3.2 menyediakan navigasi aplikasi dan halaman
+preview yang dapat didemonstrasikan. Autentikasi BFF dan integrasi API produksi
+belum diaktifkan karena Gate 0 masih memerlukan verifikasi infrastruktur.
 
 ## Stack
 
@@ -48,7 +49,7 @@ Salin `.env.example` menjadi `.env.local`. Semua nilai di bawah ini bukan rahasi
 |---|---|---|---|
 | `NEXT_PUBLIC_APP_NAME` | Browser | `FormyJob` | Nama aplikasi. |
 | `NEXT_PUBLIC_APP_URL` | Browser | `http://localhost:3000` | Basis URL untuk metadata. |
-| `API_BASE_URL` | Server saja | `http://127.0.0.1:8000/api/v1` | Divalidasi oleh `src/lib/env/server.ts`, belum dipakai pada Fase 1. |
+| `API_BASE_URL` | Server saja | `http://127.0.0.1:8000/api/v1` | Divalidasi oleh `src/lib/env/server.ts`, belum dipakai oleh halaman preview. |
 
 Jangan menaruh secret, token, atau API key di variabel `NEXT_PUBLIC_*`. Token
 sesi tidak boleh disimpan di `localStorage` atau `sessionStorage`.
@@ -59,6 +60,7 @@ sesi tidak boleh disimpan di `localStorage` atau `sessionStorage`.
 npm run dev        # development server
 npm run lint       # ESLint
 npm run typecheck  # tsc --noEmit
+npm test           # unit tests
 npm run build      # production build
 npm run start      # menjalankan hasil build
 ```
@@ -70,9 +72,14 @@ npm run start      # menjalankan hasil build
 | `/` | Entry point publik. |
 | `/login` | Placeholder autentikasi, belum aktif. |
 | `/register` | Placeholder registrasi, belum aktif. |
-| `/w/[workspaceId]/dashboard` | Placeholder dashboard workspace. |
-
-Navigasi lain di sidebar sengaja dinonaktifkan dan diberi label "Segera".
+| `/workspaces` | Daftar workspace preview dan pemilih workspace. |
+| `/w/[workspaceId]/dashboard` | Dashboard preview workspace. |
+| `/w/[workspaceId]/matters` | Daftar dan detail pekerjaan preview. |
+| `/w/[workspaceId]/tasks` | Daftar dan detail tugas preview. |
+| `/w/[workspaceId]/follow-ups` | Daftar dan detail tindak lanjut preview. |
+| `/w/[workspaceId]/members` | Daftar anggota preview. |
+| `/w/[workspaceId]/profile` | Form profil preview. |
+| `/w/[workspaceId]/settings` | Form pengaturan preview. |
 
 ## Struktur
 
@@ -94,6 +101,7 @@ web/
 │  ├─ config/navigation.ts    Konfigurasi navigasi
 │  ├─ lib/api/client.ts       Skeleton API server-only (belum dipakai)
 │  ├─ lib/env/                Validasi environment client/server
+│  ├─ lib/preview/            Tipe, data, dan repository preview terpisah
 │  └─ theme/                  Theme MUI terpusat dan registry
 └─ next.config.ts             Header keamanan dasar
 ```
@@ -119,14 +127,15 @@ Theme terpusat berada di `src/theme/theme.ts` dan dipasang melalui
 horizontal memakai simbol SVG dan teks HTML agar wordmark menggunakan font yang
 sama.
 
-## Batasan Fase 1
+## Batasan Phase 3.2
 
-- Belum ada autentikasi, sesi, atau pemanggilan API.
-- Belum ada data pekerjaan, tugas, atau metrik dashboard.
-- Tidak ada tombol yang berpura-pura berfungsi.
+- Belum ada autentikasi, sesi, atau pemanggilan API produksi.
+- Data pekerjaan, tugas, tindak lanjut, anggota, profil, dan pengaturan adalah preview.
+- Form preview tidak mengirim atau menyimpan data.
+- Tidak ada tombol yang berpura-pura menyimpan data produksi.
 - Backend FastAPI, database Supabase, Resend, DNS, dan Render tidak diubah.
 
 ## Dokumentasi
 
-Lihat `../docs/web/PHASE_1_FOUNDATION.md` untuk catatan implementasi, keputusan,
-dan bukti pemeriksaan.
+Lihat `../docs/web/PHASE_3_2_IMPLEMENTATION_REPORT.md` untuk hasil implementasi,
+halaman preview, hasil pengujian, dan blocker.

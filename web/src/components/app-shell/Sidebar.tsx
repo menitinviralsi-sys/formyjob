@@ -10,25 +10,20 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Typography from "@mui/material/Typography";
+import Button from "@mui/material/Button";
 
 import { FormyJobLogo } from "@/components/brand/FormyJobLogo";
 import { primaryNavigation } from "@/config/navigation";
+import { previewRepository } from "@/lib/preview/repository";
 
 type SidebarProps = {
   workspaceId: string;
   onNavigate?: () => void;
 };
 
-function compactWorkspaceId(workspaceId: string): string {
-  if (workspaceId.length <= 22) {
-    return workspaceId;
-  }
-
-  return `${workspaceId.slice(0, 8)}…${workspaceId.slice(-6)}`;
-}
-
 export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
   const pathname = usePathname();
+  const workspace = previewRepository.getWorkspace(workspaceId);
 
   return (
     <Box
@@ -74,22 +69,19 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
           variant="overline"
           sx={{ color: "rgba(255,255,255,0.58)", lineHeight: 1.4 }}
         >
-          Workspace aktif
+          Workspace preview
         </Typography>
         <Typography
           variant="body2"
-          title={workspaceId}
           sx={{
             mt: 0.5,
-            fontFamily:
-              'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-            wordBreak: "break-all",
+            fontWeight: 600,
           }}
         >
-          {compactWorkspaceId(workspaceId)}
+          {workspace?.name ?? "Workspace preview"}
         </Typography>
         <Chip
-          label="Belum terautentikasi"
+          label="Mode preview"
           size="small"
           sx={{
             mt: 1.25,
@@ -99,6 +91,16 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
           }}
           variant="outlined"
         />
+        <Button
+          component={NextLink}
+          href="/workspaces"
+          onClick={onNavigate}
+          color="inherit"
+          size="small"
+          sx={{ mt: 1.5, px: 0, justifyContent: "flex-start" }}
+        >
+          Ganti workspace
+        </Button>
       </Box>
 
       <List
@@ -107,7 +109,9 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
       >
         {primaryNavigation.map((item) => {
           const href = item.href?.(workspaceId);
-          const selected = href ? pathname === href : false;
+          const selected = href
+            ? pathname === href || pathname.startsWith(`${href}/`)
+            : false;
           const Icon = item.icon;
 
           const content = (
@@ -187,7 +191,7 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
         }}
       >
         <Chip
-          label="Phase 1"
+          label="Phase 3.2"
           size="small"
           sx={{
             color: "#FFFFFF",
@@ -198,7 +202,7 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
           variant="caption"
           sx={{ display: "block", mt: 1, color: "rgba(255,255,255,0.56)" }}
         >
-          Fondasi web · belum terhubung ke API
+          Demo preview · API belum aktif
         </Typography>
       </Box>
     </Box>

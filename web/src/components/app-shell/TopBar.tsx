@@ -15,8 +15,29 @@ type TopBarProps = {
 };
 
 function getPageLabel(pathname: string): string {
-  if (pathname.endsWith("/dashboard")) {
+  if (pathname === "/workspaces") {
+    return "Workspace";
+  }
+  if (pathname.includes("/dashboard")) {
     return "Dashboard";
+  }
+  if (pathname.includes("/matters")) {
+    return "Pekerjaan";
+  }
+  if (pathname.includes("/follow-ups")) {
+    return "Tindak lanjut";
+  }
+  if (pathname.includes("/tasks")) {
+    return "Tugas";
+  }
+  if (pathname.includes("/members")) {
+    return "Anggota";
+  }
+  if (pathname.includes("/profile")) {
+    return "Profil";
+  }
+  if (pathname.includes("/settings")) {
+    return "Pengaturan";
   }
 
   return "Ruang kerja";
@@ -65,7 +86,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
         </Box>
 
         <Chip
-          label="Fondasi web"
+          label="Mode preview"
           size="small"
           variant="outlined"
           sx={{ display: { xs: "none", sm: "inline-flex" } }}

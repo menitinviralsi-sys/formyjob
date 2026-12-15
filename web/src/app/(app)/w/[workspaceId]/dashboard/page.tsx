@@ -6,8 +6,10 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/ui/PageHeader";
-import { StatePanel } from "@/components/ui/StatePanel";
+import { PreviewPageFrame } from "@/components/preview/PreviewPageFrame";
+import { LinkButton } from "@/components/ui/LinkButton";
+import { previewRepository } from "@/lib/preview/repository";
+import { requirePreviewWorkspace } from "@/lib/preview/require-workspace";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -20,90 +22,127 @@ type DashboardPageProps = {
 
 export default async function DashboardPage({ params }: DashboardPageProps) {
   const { workspaceId } = await params;
+  const workspace = requirePreviewWorkspace(workspaceId);
+  const matters = previewRepository.listMatters(workspaceId);
+  const tasks = previewRepository.listTasks(workspaceId);
+  const followUps = previewRepository.listFollowUps(workspaceId);
 
   return (
-    <Stack spacing={3}>
-      <PageHeader
-        eyebrow="Workspace"
-        title="Dashboard"
-        description="Ringkasan pekerjaan, tugas, dan tindak lanjut akan tampil di sini setelah autentikasi dan API terhubung."
-        badge={
-          <Chip label="Placeholder" color="warning" variant="outlined" />
-        }
-      />
-
-      <StatePanel
-        variant="empty"
-        title="Dashboard belum terhubung"
-        description="Fase 1 belum memuat data workspace. Tidak ada angka, pekerjaan, atau aktivitas contoh yang ditampilkan."
-        action={
-          <Chip
-            label="Menunggu integrasi Phase 2"
-            color="primary"
-            variant="outlined"
-          />
-        }
-      />
+    <PreviewPageFrame
+      eyebrow={workspace.name}
+      title="Dashboard"
+      description="Ringkasan demonstrasi untuk pekerjaan, tugas, dan tindak lanjut workspace."
+    >
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "1fr",
+            sm: "repeat(2, 1fr)",
+            lg: "repeat(4, 1fr)",
+          },
+          gap: 2.5,
+        }}
+      >
+        {[
+          ["Pekerjaan", matters.length],
+          ["Tugas", tasks.length],
+          ["Tindak lanjut", followUps.length],
+          ["Anggota", previewRepository.listMembers(workspaceId).length],
+        ].map(([label, value]) => (
+          <Card key={String(label)}>
+            <CardContent sx={{ p: 3 }}>
+              <Typography variant="overline" color="text.secondary">
+                {label}
+              </Typography>
+              <Typography variant="h3" sx={{ mt: 1 }}>
+                {value}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Data demonstrasi
+              </Typography>
+            </CardContent>
+          </Card>
+        ))}
+      </Box>
 
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+          gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" },
           gap: 2.5,
+          mt: 3,
         }}
       >
         <Card>
           <CardContent sx={{ p: 3 }}>
-            <Typography variant="overline" color="text.secondary">
-              Konteks workspace
-            </Typography>
-            <Typography variant="h6" sx={{ mt: 0.5 }}>
-              ID dari URL
-            </Typography>
-            <Typography
-              component="code"
-              sx={{
-                display: "block",
-                mt: 1.5,
-                p: 1.5,
-                borderRadius: 1.5,
-                backgroundColor: "background.default",
-                fontFamily:
-                  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-                fontSize: 13,
-                wordBreak: "break-all",
-              }}
+            <Typography variant="h6">Pekerjaan terbaru</Typography>
+            <Stack spacing={1.5} sx={{ mt: 2 }}>
+              {matters.slice(0, 3).map((matter) => (
+                <Stack
+                  key={matter.id}
+                  direction="row"
+                  spacing={1}
+                  sx={{ justifyContent: "space-between", alignItems: "center" }}
+                >
+                  <Box>
+                    <Typography sx={{ fontWeight: 600 }}>{matter.title}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {matter.client}
+                    </Typography>
+                  </Box>
+                  <Chip label={matter.status} size="small" variant="outlined" />
+                </Stack>
+              ))}
+            </Stack>
+            <LinkButton
+              href={`/w/${workspaceId}/matters`}
+              variant="outlined"
+              sx={{ mt: 2.5 }}
             >
-              {workspaceId}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-              Nilai ini berasal dari route, bukan dari API. Validasi workspace
-              dan otorisasi tetap menjadi tanggung jawab backend.
-            </Typography>
+              Buka daftar pekerjaan
+            </LinkButton>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent sx={{ p: 3 }}>
-            <Typography variant="overline" color="text.secondary">
-              Rencana isi dashboard
-            </Typography>
-            <Typography variant="h6" sx={{ mt: 0.5 }}>
-              Ringkasan yang akan tersedia
-            </Typography>
-          <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, mt: 2 }}>
-              <Chip label="Pekerjaan aktif" variant="outlined" />
-              <Chip label="Tugas mendatang" variant="outlined" />
-              <Chip label="Tindak lanjut" variant="outlined" />
-              <Chip label="Status sinkronisasi" variant="outlined" />
+            <Typography variant="h6">Tugas dan tindak lanjut</Typography>
+            <Stack spacing={1.5} sx={{ mt: 2 }}>
+              {tasks.slice(0, 2).map((task) => (
+                <Stack key={task.id} spacing={0.25}>
+                  <Typography sx={{ fontWeight: 600 }}>{task.title}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Tenggat {task.dueDate}
+                  </Typography>
+                </Stack>
+              ))}
+              {followUps.slice(0, 2).map((followUp) => (
+                <Stack key={followUp.id} spacing={0.25}>
+                  <Typography sx={{ fontWeight: 600 }}>{followUp.title}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {followUp.channel} · {followUp.dueAt}
+                  </Typography>
+                </Stack>
+              ))}
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-              Dashboard agregat memerlukan kontrak API dan strategi data yang
-              disetujui. Fase ini tidak mengarang metrik atau data contoh.
-            </Typography>
+            <Stack direction="row" spacing={1} sx={{ mt: 2.5, flexWrap: "wrap" }}>
+              <LinkButton
+                href={`/w/${workspaceId}/tasks`}
+                variant="outlined"
+              >
+                Lihat tugas
+              </LinkButton>
+              <LinkButton
+                href={`/w/${workspaceId}/follow-ups`}
+                variant="outlined"
+              >
+                Lihat tindak lanjut
+              </LinkButton>
+            </Stack>
           </CardContent>
         </Card>
       </Box>
-    </Stack>
+    </PreviewPageFrame>
   );
 }

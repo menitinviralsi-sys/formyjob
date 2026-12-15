@@ -1,5 +1,7 @@
+import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
 import WorkOutlineRoundedIcon from "@mui/icons-material/WorkOutlineRounded";
@@ -22,31 +24,36 @@ export const primaryNavigation: NavigationItem[] = [
   {
     label: "Pekerjaan",
     icon: WorkOutlineRoundedIcon,
-    disabled: true,
-    hint: "Tahap berikutnya",
+    href: (workspaceId) => `/w/${workspaceId}/matters`,
   },
   {
     label: "Tindak Lanjut",
     icon: EventNoteOutlinedIcon,
-    disabled: true,
-    hint: "Tahap berikutnya",
+    href: (workspaceId) => `/w/${workspaceId}/follow-ups`,
   },
   {
     label: "Tugas",
     icon: TaskAltOutlinedIcon,
-    disabled: true,
-    hint: "Tahap berikutnya",
+    href: (workspaceId) => `/w/${workspaceId}/tasks`,
+  },
+  {
+    label: "Anggota",
+    icon: PeopleAltOutlinedIcon,
+    href: (workspaceId) => `/w/${workspaceId}/members`,
   },
   {
     label: "Workspace",
     icon: WorkspacesOutlinedIcon,
-    disabled: true,
-    hint: "Tahap berikutnya",
+    href: () => "/workspaces",
+  },
+  {
+    label: "Profil",
+    icon: AccountCircleOutlinedIcon,
+    href: (workspaceId) => `/w/${workspaceId}/profile`,
   },
   {
     label: "Pengaturan",
     icon: SettingsOutlinedIcon,
-    disabled: true,
-    hint: "Tahap berikutnya",
+    href: (workspaceId) => `/w/${workspaceId}/settings`,
   },
 ];

@@ -11,7 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/lib/bff/**/*.test.ts"],
+    include: ["src/lib/**/*.test.ts"],
     clearMocks: true,
     restoreMocks: true,
   },
