@@ -361,27 +361,38 @@ memerlukan approval terpisah dan tidak dilakukan pada Gate 0.
 
 ## 11. Environment variables
 
-Tidak ada variabel baru yang ditambahkan atau nilai secret dibuat pada Gate 0.
+Phase 3.1 memvalidasi variabel runtime berikut. Tidak ada nilai secret, DSN, role, origin, atau
+TTL yang dibuat dalam repository. Kebijakan TTL pada bagian 13 hanya keputusan staging, bukan
+konfigurasi produksi.
 
 | Variable | Status | Fungsi |
 |---|---|---|
 | `API_BASE_URL` | Sudah ada, server-only | Base API `/api/v1`; host yang dipakai BFF harus ditetapkan dan diuji. |
-| `BFF_APP_ORIGIN` | Usulan | Exact public origin untuk validasi `Origin`; hostname belum diputuskan/dibuktikan. |
-| `BFF_SESSION_DATABASE_URL` | Usulan, secret | Runtime DSN ke Supabase session pooler dengan least-privilege role; bukan `DATABASE_URL` backend dan bukan kredensial owner. |
-| `BFF_SESSION_MIGRATION_DATABASE_URL` | Usulan, secret | DSN one-shot untuk migration runner dengan hak DDL hanya pada schema `web_bff`. |
-| `BFF_SESSION_KEY_CURRENT_ID` | Usulan | ID key yang digunakan untuk encryption baru. |
-| `BFF_SESSION_KEY_CURRENT_BASE64` | Usulan, secret | Key AES 32-byte base64. Tidak dibuat pada tugas ini. |
+| `BFF_APP_ORIGIN` | Wajib saat aktivasi BFF | Exact public origin; hostname staging belum dibuktikan. HTTPS di production. |
+| `BFF_SESSION_DATABASE_URL` | Wajib, secret | Runtime DSN ke Supabase session pooler dengan least-privilege role; bukan `DATABASE_URL` backend atau kredensial owner. |
+| `BFF_SESSION_MIGRATION_DATABASE_URL` | Wajib untuk migrasi, secret | One-shot DSN dengan DDL hanya pada `web_bff`; terpisah dari runtime. |
+| `BFF_SESSION_KEY_CURRENT_ID` | Wajib saat aktivasi BFF | ID key yang digunakan untuk encryption baru. |
+| `BFF_SESSION_KEY_CURRENT_BASE64` | Wajib, secret | Canonical base64 dari key AES 32-byte acak; tidak dibuat di repository. |
 | `BFF_SESSION_KEY_PREVIOUS_ID` | Opsional saat rotasi | ID key lama yang hanya boleh dipakai decrypt. |
-| `BFF_SESSION_KEY_PREVIOUS_BASE64` | Opsional saat rotasi, secret | Key lama untuk transisi; dihapus setelah tidak ada row lama. |
-| `BFF_CSRF_SECRET` | Usulan, secret | Secret HMAC CSRF terpisah dari session encryption key. |
-| `BFF_SESSION_IDLE_TTL_SECONDS` | Usulan | Default desain 604800 detik; perlu approval. |
-| `BFF_SESSION_ABSOLUTE_TTL_SECONDS` | Usulan | Default desain 2592000 detik; wajib ≤ refresh backend aktual. |
-| `BFF_SESSION_DB_POOL_MAX` | Usulan | Batas kecil pool per instance; nilai menunggu batas Supabase dan jumlah instance. |
-| `BFF_REFRESH_LOCK_LEASE_SECONDS` | Usulan | Harus lebih panjang dari timeout refresh dan diselaraskan dengan batas request platform; jangan ditebak. |
-| `BFF_REFRESH_WAIT_TIMEOUT_MS` | Usulan | Batas tunggu request yang melihat refresh sedang berjalan; nilai menunggu pengukuran. |
+| `BFF_SESSION_KEY_PREVIOUS_BASE64` | Opsional saat rotasi, secret | Key lama decrypt-only; dihapus setelah tidak ada row lama. |
+| `BFF_CSRF_SECRET` | Wajib, secret | Canonical base64 32 byte, terpisah dari semua encryption keys. |
+| `BFF_SESSION_IDLE_TTL_SECONDS` | Wajib | Tidak ada default; staging policy 604800 detik. |
+| `BFF_SESSION_ABSOLUTE_TTL_SECONDS` | Wajib | Tidak ada default; staging 2592000 detik hanya jika refresh-token TTL aktual ≥30 hari. |
+| `BFF_BACKEND_REFRESH_TOKEN_TTL_SECONDS` | Wajib | Masa berlaku aktual yang harus diverifikasi pada konfigurasi/kontrak staging backend. |
+| `BFF_CSRF_TOKEN_TTL_SECONDS` | Wajib | Tidak ada default; nilai harus ditentukan sebelum aktivasi. |
+| `BFF_SESSION_DB_POOL_MAX` | Wajib | Nilai menunggu pengukuran batas koneksi Supabase dan jumlah instance. |
+| `BFF_SESSION_DB_CONNECT_TIMEOUT_MS` | Wajib | Timeout koneksi database eksplisit. |
+| `BFF_SESSION_MIGRATION_CONNECT_TIMEOUT_MS` | Wajib untuk migrasi | Timeout runner eksplisit. |
+| `BFF_REFRESH_HTTP_TIMEOUT_MS` | Wajib | Timeout HTTP refresh eksplisit. |
+| `BFF_REFRESH_LOCK_LEASE_SECONDS` | Wajib | Harus lebih panjang dari timeout refresh dan diselaraskan dengan batas request platform. |
+| `BFF_REFRESH_WAIT_TIMEOUT_MS` | Wajib | Batas tunggu request paralel; nilai operasional harus diuji. |
 | `BFF_INGRESS_SECRET` | Opsi desain, belum dipilih | Hanya jika edge dapat menghapus nilai dari client lalu menyuntikkan secret dan origin tidak bisa dibatasi secara network. |
 | `API_OTP_BASE_URL` | BLOCKED/opsional | Hanya jika jalur direct/private ke FastAPI berbeda dari `API_BASE_URL`; hostname aktual belum ada. |
 | `TRUSTED_PROXY_IPS` | Backend saat ini kosong | Rentang immediate peer yang harus diverifikasi sebelum dipakai; jangan salin CIDR tebakan. |
+| `BFF_SESSION_TEST_DB_ISOLATED` | Opsional, integration test | Hanya nilai konfirmasi `CONFIRMED_DISPOSABLE_STAGING`; tidak mengubah runtime config. |
+| `BFF_SESSION_TEST_MIGRATION_DATABASE_URL` | Opsional, secret integration test | DSN staging/test migrator yang TLS-verified. |
+| `BFF_SESSION_TEST_RUNTIME_DATABASE_URL` | Opsional, secret integration test | DSN role runtime yang berbeda, ke database staging/test yang sama. |
+| `BFF_SESSION_TEST_CONNECT_TIMEOUT_MS` | Opsional, integration test | Timeout koneksi eksplisit untuk harness. |
 
 `NEXT_PUBLIC_*` hanya untuk konfigurasi publik. Jangan memasukkan database URL, key, backend
 token, session ID, atau OTP ke `NEXT_PUBLIC_*`. Nilai nyata hanya boleh dibuat/dikelola pemilik
@@ -389,16 +400,16 @@ di secret store provider setelah Gate 0 disetujui.
 
 ## 12. Risiko yang belum terselesaikan dan bukti yang dibutuhkan
 
-| ID | Status | Risiko | Bukti untuk membuka blocker |
-|---|---|---|---|
-| G0-01 | **BLOCKED** | Supabase project, schema baseline, region, pooler, TLS/CA, connection limit dan akses belum diverifikasi. | Pemilik mengidentifikasi project staging test-only; pemeriksaan read-only terhadap SSL, pooler, batas koneksi, dan schema baseline dengan credential yang tidak dibagikan di chat. |
-| G0-02 | **BLOCKED** | Dedicated runtime/migration DB roles dan schema grants belum ada/belum dibuktikan. | Bukti role runtime tidak dapat membaca/menulis schema bisnis atau menjalankan DDL; migration role hanya mengelola `web_bff`. |
-| G0-03 | **BLOCKED** | Web service Render belum ada; direct `onrender.com` bypass belum dievaluasi. | Service/hostname staging dan bukti request lewat Cloudflare; direct-origin attempt ditolak oleh network gate atau edge-secret validation yang telah disetujui. |
-| G0-04 | **BLOCKED** | FastAPI tidak membuktikan peer trust untuk BFF IP; `TRUSTED_PROXY_IPS` kosong. | Immediate peer address dari jalur aktual, trusted range yang disetujui, serta tes spoof `CF-Connecting-IP`/`X-Forwarded-For` via dan bypass edge. |
-| G0-05 | **BLOCKED** | Jalur BFF→API mungkin melewati Cloudflare dan kehilangan client IP; direct/private routing belum ada buktinya. | Bukti routing dan capture redacted yang menunjukkan IP client sampai ke backend serta socket peer yang sesuai, tanpa membocorkan IP/token. |
-| G0-06 | **APPROVAL** | TTL 7/30 hari, nama schema, dan kebijakan force re-login setelah DB restore adalah usulan. | Persetujuan pemilik sebelum implementation. |
-| G0-07 | **RISK ACCEPTANCE** | Refresh backend tidak idempotent; kegagalan ambigu memaksa login ulang. | Terima UX re-login; perubahan backend untuk idempotency/status endpoint memerlukan keputusan terpisah. |
-| G0-08 | **BLOCKED** | Tidak ada bukti p95 latensi dan total koneksi Supabase saat API+web berjalan. | Uji beban terbatas di staging, pool budget aggregate, timeout dan database readiness terukur. |
+| ID | Status | Hasil aktual/bukti yang tersedia | Bukti yang dibutuhkan dan cara memperolehnya | Pemilik tindakan |
+|---|---|---|---|---|
+| G0-01 | **BLOCKED** | Pemeriksaan lokal hanya menunjukkan variabel runtime/test DSN tidak dikonfigurasi. Tidak ada koneksi atau pemeriksaan Supabase. | Pemilik memastikan project reference staging/test-only; secara read-only memeriksa region, pooler, TLS/CA, baseline schema, dan batas koneksi. Jalankan koneksi TLS dari lingkungan uji setelah kredensial disimpan di secret store; jangan bagikan DSN. | Pemilik proyek/Supabase administrator. |
+| G0-02 | **BLOCKED** | Dua template SQL staging disiapkan, belum dijalankan; keberadaan role/schema/grant belum diverifikasi. | Setelah target dikonfirmasi, owner menjalankan provisioning. Harness membuktikan migration/runtime identity berbeda, runtime DDL ditolak, migration registry tidak dapat dibaca runtime, dan runtime tidak memiliki SELECT pada tabel bisnis. | Supabase administrator dan web operator. |
+| G0-03 | **BLOCKED** | Tidak ada pemeriksaan Render/Cloudflare atau direct-origin request. Tidak ada perubahan DNS/infrastruktur. | Buktikan hostname/Proxy/TLS dan origin restriction. Uji dari klien eksternal terhadap hostname Cloudflare dan direct Render `onrender.com`; direct access harus ditolak oleh mekanisme yang disetujui. Simpan hasil redacted. | Cloudflare dan Render owner. |
+| G0-04 | **BLOCKED** | Immediate peer FastAPI dan trusted header chain belum diamati; `TRUSTED_PROXY_IPS` harus tetap kosong. | Dari staging, rekam peer socket dan header chain secara redacted; uji spoof `CF-Connecting-IP` dan `X-Forwarded-For` melalui edge serta bypass. Aktifkan trust hanya melalui approval backend terpisah setelah peer range pasti. | Backend/FastAPI owner. |
+| G0-05 | **BLOCKED** | Jalur BFF→FastAPI belum diuji; kode tidak meneruskan header IP browser. | Kirim controlled request dari BFF staging ke FastAPI, cocokkan client/peer/header chain, dan buktikan rute serta hasil spoof resistance. Jangan meneruskan `CF-Connecting-IP` dari browser. | Web, Render, dan backend owner. |
+| G0-06 | **OPEN** | Permintaan ini menetapkan kebijakan staging: idle 7 hari; absolute 30 hari hanya jika backend refresh TTL ≥30 hari; restore menginvalidasi semua session; cookie HttpOnly/Secure/Lax; AES-256-GCM. Tidak ada nilai konfigurasi atau keputusan produksi. | Backend owner membuktikan refresh-token TTL aktual dari konfigurasi/response staging. Pemilik menyetujui penerapan nilai staging dan restore runbook; jangan set 30 hari sebelum bukti TTL. | Product/security owner dan backend owner. |
+| G0-07 | **BLOCKED** | Unit test Phase 3.1 membuktikan state `UNCERTAIN`, ciphertext dihapus, dan callback lama tidak diulang. Namun perilaku refresh FastAPI nyata, retry, timeout, dan reuse detection belum diuji. | Jalankan controlled staging test pada endpoint refresh aktual; buktikan satu callback, respons `401`/timeout/ambiguous, dan bahwa token lama tidak dipakai ulang. Bila backend menyediakan idempotency/status API, evaluasi sebagai keputusan terpisah. | Backend/FastAPI owner dan web operator. |
+| G0-08 | **BLOCKED** | Tidak ada database staging terisolasi/DSN test; tidak ada p95 atau pengukuran pool. | Setelah database terisolasi tersedia, uji beban terbatas dengan total instance dan pool API+web; ukur koneksi aggregate, p95, timeout dan readiness. Sesuaikan pool budget tanpa mengubah kapasitas production. | Supabase, Render, dan web operator. |
 | G0-09 | **RISK** | Store down saat logout tidak dapat menjamin row terhapus; cookie clear tidak mencabut salinan cookie yang dicuri. | Fail-closed 503, pemulihan row `REFRESHING`/expired, dan kebijakan operasi untuk revokasi setelah database pulih. |
 
 Backup/restore harus memperlakukan session BFF sebagai state authentication yang dapat dibuang:
@@ -408,23 +419,28 @@ setelah restore.
 
 ## 13. Urutan implementasi Phase 3.1–3.6
 
-Gate 0 belum ditutup. Atas permintaan implementasi Phase 3.1, fondasi kode session telah
-ditambahkan tanpa menjalankan migration atau mengaktifkan route BFF. Ini bukan persetujuan maupun
-bukti bahwa G0-01 s.d. G0-06 telah terpenuhi; penggunaan production tetap diblokir sampai seluruh
-bukti dan approval di atas tersedia. Rincian implementasi dan blocker ada di
+Gate 0 belum ditutup. Atas permintaan persiapan staging, kebijakan staging dan template verifikasi
+telah didokumentasikan, tetapi provisioning SQL dan migration tidak dijalankan. G0-01 sampai G0-05
+serta G0-08 tetap BLOCKED; G0-06 masih OPEN menunggu bukti refresh TTL; G0-07 tetap BLOCKED
+sampai perilaku refresh backend nyata diuji. Rincian hasil dan blocker ada di
 [PHASE_3_1_SESSION_INFRASTRUCTURE.md](./PHASE_3_1_SESSION_INFRASTRUCTURE.md).
 
 ### Phase 3.1 — Session infrastructure
 
 Urutan implementasi dan file:
 
-1. `web/db/migrations/0001_create_sessions.sql` dan runner terpisah
-   `web/scripts/migrate-bff-sessions.mjs`; bukan Alembic dan bukan auto-run pada startup.
+1. Pemilik database menyediakan schema/role dengan
+   `web/db/provisioning/0001_staging_roles_and_schema.sql`; setelah verifikasi, migration terpisah
+   `web/scripts/migrate-bff-sessions.mjs` menjalankan `web/db/migrations/0001_create_sessions.sql`.
+   Runner tidak membuat schema, bukan Alembic, dan bukan auto-run pada startup.
 2. `web/src/lib/bff/config.ts`, `crypto.ts`, `session-store.ts`,
    `postgres-session-store.ts`, `postgres-pool.ts`, `session-service.ts`,
    `session-runtime.ts`, `refresh-coordinator.ts`, `cookies.ts`, `csrf.ts`, dan `origin.ts`.
-3. Unit tests memakai test double dan query mocks; PostgreSQL integration tests tetap wajib pada
-   database disposable sebelum readiness production.
+3. Setelah migration, provisioning runtime grants melalui
+   `web/db/provisioning/0002_staging_runtime_sessions_grants.sql`.
+4. Unit tests memakai test double dan query mocks. Integration harness terpisah
+   `web/scripts/run-bff-postgres-integration.mjs` hanya berjalan setelah disposable DB dan dua
+   role terverifikasi.
 
 Exit gate: migration hanya membuat objek di `web_bff`; role runtime least-privilege; encryption,
 TTL, cookie, storage outage, refresh single-flight dua instance, crash recovery, dan no-retry lulus.

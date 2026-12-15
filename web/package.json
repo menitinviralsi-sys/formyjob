@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:bff:integration": "node scripts/run-bff-postgres-integration.mjs",
     "db:migrate:bff": "node scripts/migrate-bff-sessions.mjs"
   },
   "dependencies": {

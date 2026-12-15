@@ -75,7 +75,13 @@ async function migrate() {
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtextextended('formyjob-web-bff-migrations', 0))",
     );
-    await client.query("CREATE SCHEMA IF NOT EXISTS web_bff");
+    const schema = await client.query(
+      "SELECT 1 FROM pg_namespace WHERE nspname = $1",
+      ["web_bff"],
+    );
+    if (schema.rowCount !== 1) {
+      throw new Error("The web_bff schema must be provisioned by the database owner.");
+    }
     await client.query(`
       CREATE TABLE IF NOT EXISTS web_bff.schema_migrations (
         version TEXT PRIMARY KEY,

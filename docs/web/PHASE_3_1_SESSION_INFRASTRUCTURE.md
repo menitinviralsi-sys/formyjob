@@ -10,14 +10,40 @@ provided by this repository.
 
 Gate 0 remains open. Production use is blocked pending G0-01 through G0-06 and the operational
 evidence in [PHASE_3_GATE_0_DECISIONS.md](./PHASE_3_GATE_0_DECISIONS.md). G0-08 connection capacity
-and latency also require staging evidence. The code must not be described as production-ready
-until those gates and a PostgreSQL integration test are complete.
+and latency also require staging evidence. Current actual outcomes and responsible owners are in
+that document. The code must not be described as production-ready until those gates and a
+PostgreSQL integration test are complete.
+
+## Staging-only policy decision
+
+The following policy is explicitly for a verified staging deployment only; it is not a production
+configuration or a set of application defaults:
+
+| Policy | Staging decision |
+|---|---|
+| Idle session TTL | 7 days (`604800` seconds), to be configured only after staging approval. |
+| Absolute session TTL | 30 days (`2592000` seconds) only if the actual backend refresh-token lifetime is verified to be at least 30 days. Otherwise staging absolute TTL must be lower and explicitly approved. |
+| Ambiguous refresh result | Erase stored credentials, mark the session `UNCERTAIN`, and require sign-in again; never retry the old refresh token. |
+| Database restore | Treat every BFF session as invalid before reopening traffic. The restore runbook must delete restored session rows or perform an approved equivalent invalidation. |
+| Browser cookie | `HttpOnly`, `Secure`, `SameSite=Lax`; opaque session ID only. |
+| Backend tokens | AES-256-GCM encrypted at rest; server-side only. |
+| Secret defaults | None. Keys, database credentials, and origins are provisioned outside the repository. |
+
+These settings are not added as runtime defaults and are not configured in production. The
+backend's actual refresh-token lifetime has not been verified, so the 30-day staging absolute TTL
+condition is currently **OPEN**.
 
 ## Components
 
 - `web/db/migrations/0001_create_sessions.sql`: session table and indexes in `web_bff`.
+- `web/db/provisioning/0001_staging_roles_and_schema.sql` and
+  `0002_staging_runtime_sessions_grants.sql`: owner-run staging-only provisioning templates; not
+  migrations and not executed.
 - `web/scripts/migrate-bff-sessions.mjs`: separate web-owned migration runner; it is not run at
   app startup and never invokes Alembic.
+- `web/scripts/run-bff-postgres-integration.mjs` and
+  `web/tests/integration/postgres-session-store.integration.test.ts`: explicit opt-in integration
+  harness requiring separate TLS-verified test DSNs and a disposable-database confirmation.
 - `web/src/lib/bff/config.ts`: server-only validation of required values; TTLs and timeouts have
   no defaults.
 - `crypto.ts`, `session-store.ts`, `postgres-session-store.ts`, `postgres-pool.ts`,
@@ -33,13 +59,48 @@ until those gates and a PostgreSQL integration test are complete.
 All session queries are schema-qualified to `web_bff`; the runtime never uses the backend
 `DATABASE_URL`. The runner reads only `web/db/migrations/*.sql`, takes a PostgreSQL advisory lock,
 records SHA-256 checksums in `web_bff.schema_migrations`, and applies each migration transactionally.
-It refuses to reapply a changed migration checksum.
+It refuses to reapply a changed migration checksum. It verifies that `web_bff` already exists and
+does not create schemas or require database-level `CREATE` privileges.
 
-The runner bootstraps the `web_bff` schema and its migration registry. The exact database
-administrator/migration role and grants required to create that schema are unverified. Do not run
-the runner until the owner provisions and verifies the dedicated migration identity and confirms
-the target database is a disposable/staging project. Runtime and migration DSNs must be separate;
-runtime access must not include schema creation or DDL rights.
+The database owner must first review and, only after confirming the isolated staging project,
+manually execute `web/db/provisioning/0001_staging_roles_and_schema.sql`. This creates the staging
+roles and schema, grants migration `USAGE, CREATE` only on `web_bff`, and gives runtime only schema
+`USAGE`. It does not set passwords. Set each login password separately through the approved
+database secret-management procedure (for example, an interactive `psql \password` prompt); never
+put it in SQL, command arguments, chat, logs, or source control. The migration role cannot create
+databases or drop the schema.
+
+After the web-owned migration succeeds, run
+`web/db/provisioning/0002_staging_runtime_sessions_grants.sql` as the migration/table owner or
+database owner. It grants runtime only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
+`web_bff.sessions`; it grants no access to `schema_migrations`, future tables, or business schemas.
+Verify inherited/default privileges separately; these scripts do not revoke or alter backend
+business grants. The two DSNs must use distinct identities, and the runtime DSN must not be the
+backend `DATABASE_URL`.
+
+### Staging database verification checklist
+
+The database owner must complete and retain redacted evidence for each item:
+
+- [ ] Confirm the project reference, region, and database are disposable staging/test-only.
+- [ ] Confirm the database is not the production project and is not the backend's business database.
+- [ ] Confirm the migration and runtime login roles are distinct and have separate passwords stored
+  only in the approved secret store.
+- [ ] Confirm direct/session pooler hostnames and the aggregate connection limit.
+- [ ] Confirm `sslmode=verify-full`, the CA certificate file/secret, and successful TLS
+  verification from the same environment that will run the migration/test.
+- [ ] Confirm `web_bff` exists and is owned by the database owner or an approved schema owner.
+- [ ] Confirm migration role can `USAGE, CREATE` only in `web_bff`; it cannot create databases,
+  alter business schemas, or grant itself additional privileges.
+- [ ] Confirm runtime role can connect and operate only `web_bff.sessions`; it cannot read
+  `schema_migrations`, access business tables, or execute DDL.
+- [ ] Confirm the migration runner records checksums and that a changed migration checksum is
+  rejected.
+- [ ] Confirm pool budget, p95 latency, timeout behavior, and readiness under a limited staging load.
+- [ ] Delete or invalidate every test session after the integration run.
+
+Do not mark any checklist item VERIFIED from SQL text alone. The evidence must come from a
+controlled connection to the isolated staging database.
 
 The migration adds:
 
@@ -88,6 +149,20 @@ store; never use `NEXT_PUBLIC_*`.
 `API_BASE_URL` remains the existing server-only API configuration. This phase neither changes nor
 uses it. The sample environment file lists names only; it contains no functional placeholder
 credentials or guessed TTL values.
+
+Integration-only values are separate from runtime configuration:
+
+| Variable | Requirement |
+|---|---|
+| `BFF_SESSION_TEST_DB_ISOLATED` | Exact confirmation `CONFIRMED_DISPOSABLE_STAGING`; required before the harness can migrate or connect. |
+| `BFF_SESSION_TEST_MIGRATION_DATABASE_URL` | TLS-verified DSN using the dedicated staging migrator. |
+| `BFF_SESSION_TEST_RUNTIME_DATABASE_URL` | TLS-verified DSN using the distinct staging runtime role; same database as migration DSN. |
+| `BFF_SESSION_TEST_CONNECT_TIMEOUT_MS` | Explicit positive connection timeout. |
+
+The harness rejects missing confirmation, identical role names, mismatched host/database, or DSNs
+without `sslmode=verify-full` and `sslrootcert`. It removes general `DATABASE_URL` and runtime
+session DSNs from child processes. It runs only with
+`npm run test:bff:integration`; ordinary `npm test` does not run or connect to a database.
 
 ## Encryption and key rotation
 
@@ -154,19 +229,47 @@ the browser, and no trusted-proxy claim is made. Cloudflare → Render Web → F
 protection and backend peer trust remain blocked under G0-03 through G0-05. Do not pass client
 headers through a future BFF until that path is evidenced and backend trust is configured.
 
-## Validation and remaining work
+### Cloudflare and Render verification runbook
+
+No infrastructure change or live request was made for this task. The following evidence must be
+collected by the respective owners in staging before the corresponding status can become VERIFIED:
+
+1. **Cloudflare owner:** record the verified web hostname, proxied DNS status, TLS mode, and the
+   approved origin-protection mechanism. Do not share tokens or account identifiers in this report.
+2. **Render owner:** confirm the exact Web Service origin and whether direct `onrender.com` ingress
+   can be restricted. From a controlled external client, test both the Cloudflare hostname and the
+   direct Render hostname; capture redacted status/headers proving direct-origin bypass is blocked.
+   A Cloudflare-proxied DNS record alone is not origin protection.
+3. **Web/API owners:** from the actual staging BFF, make a controlled request to the configured
+   FastAPI endpoint. Record the immediate socket peer and redacted forwarding-header chain. Attempt
+   browser-supplied `CF-Connecting-IP` and `X-Forwarded-For` spoofing and verify they are discarded
+   or overwritten at a trusted edge.
+4. **Backend owner:** keep `TRUSTED_PROXY_IPS` empty until the immediate peer and trusted header
+   chain are evidenced. Then seek separate approval before configuring any exact trusted ranges.
+5. **All owners:** do not enable OTP/IP forwarding until both the BFF ingress and BFF→API route are
+   verified. Never forward a client-provided `CF-Connecting-IP` header.
+
+## Integration validation and current result
 
 Unit tests use an in-process test double and PostgreSQL query mocks. They do not prove that the DDL,
-pooler, TLS CA, database grants, locks, or migrations work against the actual Supabase deployment.
-No migration has been run and no production credentials are available.
+pooler, TLS CA, database grants, locks, or migrations work against an actual PostgreSQL deployment.
+The opt-in integration test covers migration/index discovery, runtime DDL denial and business-table
+access, CRUD, ciphertext persistence, concurrent refresh, expired-lease uncertainty, and store
+failure mapping. It is not part of `npm test`.
+
+**Actual result for this preparation:** the process environment did not contain
+`BFF_SESSION_TEST_MIGRATION_DATABASE_URL`, `BFF_SESSION_TEST_RUNTIME_DATABASE_URL`, or
+`BFF_SESSION_TEST_DB_ISOLATED`. No connection, provisioning SQL, or migration was attempted. The
+PostgreSQL integration test is therefore **BLOCKED**, not passed. Unit tests remain mock-based and
+must not be reported as PostgreSQL integration evidence.
 
 Before Phase 3.2 login:
 
-1. Obtain approval for the schema, TTLs, restore policy, and ambiguous-refresh re-login behavior.
-2. Verify G0-01/G0-02 with a test-only Supabase project and isolated runtime/migration roles.
-3. Prove Render/Cloudflare origin protections and leave client-IP forwarding disabled until G0-03
+1. Confirm the staging project and execute the two provisioning steps only by the database owner.
+2. Verify TLS/CA, pooler, roles, grants, migration and integration tests against the isolated
+   database.
+3. Verify Render/Cloudflare origin protections; keep client-IP forwarding disabled until G0-03
    through G0-05 are closed.
-4. Run the web-owned migration against the disposable database, then test locking with at least two
-   independent app processes and verify pool/latency budgets (G0-08).
-5. Configure secrets in the deployment secret store, verify TLS and fail-closed behavior, and wire
-   route handlers only in their approved phases.
+4. Verify the backend refresh-token TTL before configuring the conditional 30-day staging absolute
+   TTL.
+5. Measure aggregate connections/latency and complete G0-08. Only then consider opening Phase 3.2.
