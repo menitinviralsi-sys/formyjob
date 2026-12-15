@@ -1,5 +1,18 @@
 # FormyJob Brand Guidelines
 
+## Current application identity brief — 2026-12-15
+
+The current website and Android application implementation follows the latest
+product-owner brief: a briefcase with a checkmark and motion accent, using navy
+`#082B65`, blue `#155EEF`, orange `#FF9500`, and white `#FFFFFF`. Plus Jakarta
+Sans is the application typeface. Android adaptive-icon artwork stays within
+the central 66 dp safe zone of its 108 dp canvas.
+
+This brief supersedes the earlier recommended symbol and palette for the
+application assets implemented in this phase. Earlier R03C decision and
+approval records remain historical and unchanged. This local implementation
+does not claim trademark clearance or authorize deployment/publication.
+
 ## Recommended Symbol
 
 The symbol represents connected work: a rounded task frame, three connected nodes, and a completed

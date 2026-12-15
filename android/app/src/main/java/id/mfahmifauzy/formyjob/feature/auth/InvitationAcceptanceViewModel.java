@@ -49,6 +49,9 @@ public class InvitationAcceptanceViewModel extends ViewModel {
     }
 
     public void requestOtp(String email) {
+        if (failIfServiceUnavailable(otpState)) {
+            return;
+        }
         otpState.postValue(Resource.loading());
         executor.execute(() -> {
             try {
@@ -63,6 +66,9 @@ public class InvitationAcceptanceViewModel extends ViewModel {
     }
 
     public void verifyOtp(String email, String otp) {
+        if (failIfServiceUnavailable(grantState)) {
+            return;
+        }
         grantState.postValue(Resource.loading());
         executor.execute(() -> {
             try {
@@ -90,6 +96,9 @@ public class InvitationAcceptanceViewModel extends ViewModel {
             String grantId,
             String invitationId
     ) {
+        if (failIfServiceUnavailable(acceptState)) {
+            return;
+        }
         acceptState.postValue(Resource.loading());
         executor.execute(() -> {
             try {
@@ -105,5 +114,15 @@ public class InvitationAcceptanceViewModel extends ViewModel {
                 acceptState.postValue(Resource.error(error.getMessage()));
             }
         });
+    }
+
+    private <T> boolean failIfServiceUnavailable(
+            MutableLiveData<Resource<T>> state
+    ) {
+        if (repository != null && executor != null) {
+            return false;
+        }
+        state.setValue(Resource.error("Konfigurasi API belum tersedia."));
+        return true;
     }
 }

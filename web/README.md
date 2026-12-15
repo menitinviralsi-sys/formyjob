@@ -14,7 +14,7 @@ system, dan konfigurasi awal. Autentikasi dan integrasi API belum diaktifkan.
 | `@mui/material-nextjs` | 9.6.0 |
 | `@mui/icons-material` | 9.6.0 |
 | Emotion (`@emotion/react`, `styled`, `cache`) | 11.14.x |
-| Inter Variable (`@fontsource-variable/inter`) | 5.3.2 |
+| Plus Jakarta Sans Variable (`@fontsource-variable/plus-jakarta-sans`) | 5.3.1 |
 | Zod | 4.6.7 |
 | ESLint / `eslint-config-next` | 9.39.5 / 16.5.1 |
 
@@ -104,17 +104,20 @@ Palet mengikuti audit FormyJob:
 
 | Peran | HEX |
 |---|---|
-| Primary dark | `#172554` |
-| Primary blue | `#2563EB` |
+| Navy | `#082B65` |
+| Blue | `#155EEF` |
+| Orange accent | `#FF9500` |
 | Background | `#F8FAFC` |
 | Surface | `#FFFFFF` |
 | Success | `#16A34A` |
-| Warning | `#D97706` |
+| Warning | `#FF9500` |
 | Error | `#DC2626` |
 | Secondary text | `#64748B` |
 
 Theme terpusat berada di `src/theme/theme.ts` dan dipasang melalui
-`src/theme/ThemeRegistry.tsx`.
+`src/theme/ThemeRegistry.tsx`. Plus Jakarta Sans Variable dimuat lokal; logo
+horizontal memakai simbol SVG dan teks HTML agar wordmark menggunakan font yang
+sama.
 
 ## Batasan Fase 1
 

@@ -36,7 +36,7 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        backgroundColor: "#172554",
+        backgroundColor: "#082B65",
         color: "#E2E8F0",
       }}
     >
@@ -48,7 +48,7 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
           aria-label="FormyJob dashboard"
           sx={{ display: "inline-flex" }}
         >
-          <FormyJobLogo variant="dark" width={176} priority />
+          <FormyJobLogo variant="dark" width={176} />
         </Box>
         <Typography
           variant="caption"

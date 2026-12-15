@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="tuntas_primary">#172554</color>
-    <color name="tuntas_primary_dark">#1E3A8A</color>
-    <color name="tuntas_accent">#2563EB</color>
+    <color name="tuntas_primary">#082B65</color>
+    <color name="tuntas_primary_dark">#082B65</color>
+    <color name="tuntas_accent">#155EEF</color>
+    <color name="tuntas_orange">#FF9500</color>
     <color name="tuntas_background">#F8FAFC</color>
     <color name="tuntas_surface">#FFFFFF</color>
     <color name="tuntas_success">#16A34A</color>

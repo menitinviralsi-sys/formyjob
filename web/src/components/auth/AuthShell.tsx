@@ -17,7 +17,7 @@ export function AuthShell({ children }: AuthShellProps) {
         display: "flex",
         flexDirection: "column",
         background:
-          "radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.10), transparent 38%), #F8FAFC",
+          "radial-gradient(circle at 12% 0%, rgba(21, 94, 239, 0.10), transparent 38%), #F8FAFC",
       }}
     >
       <Box component="header" sx={{ px: { xs: 2.5, sm: 4 }, py: 3 }}>
@@ -27,7 +27,7 @@ export function AuthShell({ children }: AuthShellProps) {
           underline="none"
           sx={{ display: "inline-flex" }}
         >
-          <FormyJobLogo variant="light" width={164} priority />
+          <FormyJobLogo variant="light" width={164} />
         </AppLink>
       </Box>
 

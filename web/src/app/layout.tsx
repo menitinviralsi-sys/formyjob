@@ -1,4 +1,4 @@
-import "@fontsource-variable/inter";
+import "@fontsource-variable/plus-jakarta-sans";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
@@ -17,7 +17,10 @@ export const metadata: Metadata = {
     "FormyJob mengelola pekerjaan, tugas, tindak lanjut, dan workspace untuk individu maupun tim.",
   applicationName: "FormyJob",
   icons: {
-    icon: [{ url: "/brand/favicon.ico" }],
+    icon: [
+      { url: "/brand/favicon.svg", type: "image/svg+xml" },
+      { url: "/brand/favicon.ico", sizes: "any" },
+    ],
     apple: [{ url: "/brand/apple-touch-icon.png" }],
   },
   openGraph: {
@@ -27,12 +30,19 @@ export const metadata: Metadata = {
     siteName: "FormyJob",
     locale: "id_ID",
     type: "website",
-    images: [{ url: "/brand/og-image.png", width: 1200, height: 630 }],
+    images: [
+      {
+        url: "/brand/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "FormyJob — Atur pekerjaan. Jaga tindak lanjut.",
+      },
+    ],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#172554",
+  themeColor: "#082B65",
   colorScheme: "light",
 };
 

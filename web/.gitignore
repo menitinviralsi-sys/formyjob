@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-visual-3100/
 /out/
 
 # production

@@ -1,5 +1,21 @@
 # FormyJob Brand Asset Manifest
 
+## Current website and Android application assets — 2026-12-15
+
+The application-specific production resources follow the current brief documented
+in `BRAND_GUIDELINES.md`. The SVGs are scalable source artwork; raster derivatives
+are generated for compatibility and sharing.
+
+| Location | Assets |
+|---|---|
+| `web/public/brand/` | Light/dark horizontal SVG logos, light/dark symbol SVGs, SVG/ICO favicon, Apple/PWA icons, and Open Graph PNG |
+| `android/app/src/main/res/drawable/` | Adaptive foreground, solid navy background, and monochrome vector |
+| `android/app/src/main/res/mipmap-*/` | Density-specific legacy launcher icons |
+| `android/app/src/main/res/font/` | Plus Jakarta Sans variable font |
+
+These are local application assets; they do not alter historical owner approvals,
+asset-provenance records, trademark status, or publication authorization.
+
 ## Concept Assets
 
 | File | Format | Dimensions | Usage | Status |

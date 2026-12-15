@@ -1,12 +1,13 @@
 import { createTheme } from "@mui/material/styles";
 
 export const brandColors = {
-  primaryDark: "#172554",
-  primaryBlue: "#2563EB",
+  primaryDark: "#082B65",
+  primaryBlue: "#155EEF",
+  orange: "#FF9500",
   background: "#F8FAFC",
   surface: "#FFFFFF",
   success: "#16A34A",
-  warning: "#D97706",
+  warning: "#FF9500",
   error: "#DC2626",
   secondaryText: "#64748B",
   textPrimary: "#14233B",
@@ -45,7 +46,7 @@ export const theme = createTheme({
     divider: brandColors.divider,
   },
   typography: {
-    fontFamily: '"Segoe UI", "Inter Variable", Inter, Arial, sans-serif',
+    fontFamily: '"Plus Jakarta Sans Variable", "Plus Jakarta Sans", sans-serif',
     h1: {
       fontWeight: 700,
       letterSpacing: "-0.035em",

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TUNTAS" parent="@style/Base.Theme.TUNTAS">
+        <item name="android:windowSplashScreenBackground">@color/tuntas_primary</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

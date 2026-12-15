@@ -2,20 +2,35 @@
 <resources>
     <style name="TextAppearance.TUNTAS.Headline" parent="TextAppearance.Material3.HeadlineLarge">
         <item name="android:textStyle">bold</item>
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
     </style>
 
-    <style name="TextAppearance.TUNTAS.Body" parent="TextAppearance.Material3.BodyLarge" />
+    <style name="TextAppearance.TUNTAS.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
+    </style>
 
     <style name="TextAppearance.TUNTAS.Display" parent="TextAppearance.Material3.DisplaySmall">
         <item name="android:textStyle">bold</item>
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
     </style>
 
     <style name="TextAppearance.TUNTAS.Title" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textStyle">bold</item>
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
     </style>
 
-    <style name="TextAppearance.TUNTAS.Small" parent="TextAppearance.Material3.LabelMedium" />
+    <style name="TextAppearance.TUNTAS.Small" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
+    </style>
 
-    <style name="TextAppearance.TUNTAS.Toolbar" parent="TextAppearance.Material3.TitleLarge" />
+    <style name="TextAppearance.TUNTAS.Toolbar" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontFamily">@font/plus_jakarta_sans</item>
+    </style>
 
 </resources>

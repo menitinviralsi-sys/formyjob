@@ -51,9 +51,9 @@ export default function HomePage() {
           position: "relative",
           overflow: "hidden",
           color: "#FFFFFF",
-          backgroundColor: "#172554",
+          backgroundColor: "#082B65",
           backgroundImage:
-            "radial-gradient(circle at 85% 15%, rgba(37, 99, 235, 0.55), transparent 32%), radial-gradient(circle at 10% 100%, rgba(37, 99, 235, 0.22), transparent 36%)",
+            "radial-gradient(circle at 85% 15%, rgba(21, 94, 239, 0.55), transparent 32%), radial-gradient(circle at 10% 100%, rgba(21, 94, 239, 0.22), transparent 36%)",
         }}
       >
         <Container maxWidth="lg" sx={{ position: "relative", py: { xs: 6, md: 9 } }}>
@@ -76,8 +76,8 @@ export default function HomePage() {
                 }}
                 variant="outlined"
               />
-              <Box sx={{ mt: 3 }}>
-                <FormyJobLogo variant="dark" width={220} priority />
+              <Box component="header" sx={{ mt: 3 }}>
+                <FormyJobLogo variant="dark" width={220} />
               </Box>
               <Typography
                 variant="h2"
@@ -228,7 +228,7 @@ export default function HomePage() {
                       display: "grid",
                       placeItems: "center",
                       color: "primary.main",
-                      backgroundColor: "rgba(37, 99, 235, 0.08)",
+                      backgroundColor: "rgba(21, 94, 239, 0.08)",
                     }}
                   >
                     <Icon aria-hidden="true" />

@@ -3,7 +3,7 @@
 This directory contains the canonical Java/XML Android project for TUNTAS.
 
 - Module: `app`
-- Package: `id.mfahmifauzy.tuntas`
+- Package: `id.mfahmifauzy.formyjob`
 - Language: Java
 - UI: Android XML layouts
 - Design: Material Components
@@ -96,6 +96,13 @@ The emulator can use `http://10.0.2.2:8000/api/v1/`. A physical device uses the 
 address. Release builds require HTTPS; cleartext is enabled only in debug.
 
 Do not store database credentials or tokens in `local.properties`, source code, logs, Room, or `BuildConfig`.
+
+## Brand resources
+
+The launcher uses FormyJob adaptive foreground/background vectors, a monochrome
+icon, and density-specific legacy icons. Its app label remains `FormyJob`.
+Theme typography uses the bundled Plus Jakarta Sans variable font under the
+SIL Open Font License.
 
 ## Build results
 

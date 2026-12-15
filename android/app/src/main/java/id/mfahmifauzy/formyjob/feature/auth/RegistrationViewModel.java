@@ -27,6 +27,9 @@ public class RegistrationViewModel extends ViewModel {
     }
 
     public void requestOtp(String email) {
+        if (failIfServiceUnavailable(otpState)) {
+            return;
+        }
         otpState.setValue(Resource.loading());
         container.getExecutor().execute(() -> {
             try {
@@ -44,6 +47,9 @@ public class RegistrationViewModel extends ViewModel {
     }
 
     public void verifyOtp(String email, String otp) {
+        if (failIfServiceUnavailable(otpState)) {
+            return;
+        }
         otpState.setValue(Resource.loading());
         container.getExecutor().execute(() -> {
             try {
@@ -66,6 +72,9 @@ public class RegistrationViewModel extends ViewModel {
             String password,
             String confirmPassword
     ) {
+        if (failIfServiceUnavailable(registrationState)) {
+            return;
+        }
         registrationState.setValue(Resource.loading());
         container.getExecutor().execute(() -> {
             try {
@@ -85,5 +94,15 @@ public class RegistrationViewModel extends ViewModel {
                 ));
             }
         });
+    }
+
+    private <T> boolean failIfServiceUnavailable(
+            MutableLiveData<Resource<T>> state
+    ) {
+        if (container.getSessionRepository() != null) {
+            return false;
+        }
+        state.setValue(Resource.error("Konfigurasi API belum tersedia."));
+        return true;
     }
 }
