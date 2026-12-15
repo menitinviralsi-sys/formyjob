@@ -408,26 +408,27 @@ setelah restore.
 
 ## 13. Urutan implementasi Phase 3.1–3.6
 
-Phase 3 belum dimulai. Buka hanya setelah Gate 0 items G0-01 s.d. G0-05 selesai dan keputusan
-G0-06 disetujui.
+Gate 0 belum ditutup. Atas permintaan implementasi Phase 3.1, fondasi kode session telah
+ditambahkan tanpa menjalankan migration atau mengaktifkan route BFF. Ini bukan persetujuan maupun
+bukti bahwa G0-01 s.d. G0-06 telah terpenuhi; penggunaan production tetap diblokir sampai seluruh
+bukti dan approval di atas tersedia. Rincian implementasi dan blocker ada di
+[PHASE_3_1_SESSION_INFRASTRUCTURE.md](./PHASE_3_1_SESSION_INFRASTRUCTURE.md).
 
 ### Phase 3.1 — Session infrastructure
 
-Urutan file yang direncanakan:
+Urutan implementasi dan file:
 
-1. `web/db/migrations/0001_create_web_bff_schema.sql`
-2. `web/db/migrations/0002_create_sessions.sql`
-3. `web/scripts/migrate-bff-sessions.mjs` dan migration registry; bukan Alembic dan bukan auto-run
-   pada startup.
-4. Tambahkan dependency PostgreSQL Node.js driver yang dipilih/di-approve ke
-   `web/package.json` setelah dokumentasi/compatibility check.
-5. `web/src/lib/bff/config.ts`, `session-crypto.ts`, `session-store.ts`,
-   `session-service.ts`, `refresh-lock.ts`, `cookies.ts`, `csrf.ts`, `origin.ts`.
-6. Unit/integration tests menggunakan DB disposable/staging khusus, tidak memakai Supabase target
-   bisnis atau production.
+1. `web/db/migrations/0001_create_sessions.sql` dan runner terpisah
+   `web/scripts/migrate-bff-sessions.mjs`; bukan Alembic dan bukan auto-run pada startup.
+2. `web/src/lib/bff/config.ts`, `crypto.ts`, `session-store.ts`,
+   `postgres-session-store.ts`, `postgres-pool.ts`, `session-service.ts`,
+   `session-runtime.ts`, `refresh-coordinator.ts`, `cookies.ts`, `csrf.ts`, dan `origin.ts`.
+3. Unit tests memakai test double dan query mocks; PostgreSQL integration tests tetap wajib pada
+   database disposable sebelum readiness production.
 
 Exit gate: migration hanya membuat objek di `web_bff`; role runtime least-privilege; encryption,
 TTL, cookie, storage outage, refresh single-flight dua instance, crash recovery, dan no-retry lulus.
+Status executable/infra Gate 0 tidak berubah hanya karena scaffolding kode tersedia.
 
 ### Phase 3.2 — Login
 
