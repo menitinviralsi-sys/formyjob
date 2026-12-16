@@ -64,6 +64,7 @@ npm run typecheck  # tsc --noEmit
 npm test           # unit tests
 npm run build      # production build
 npm run start      # menjalankan hasil build
+npm run test:e2e   # Playwright terhadap production build
 ```
 
 ## Route
@@ -140,6 +141,30 @@ sama.
 - Tidak ada tombol yang berpura-pura menyimpan data produksi.
 - Backend FastAPI, database Supabase, Resend, DNS, dan Render tidak diubah.
 
+## Deployment publik (Render)
+
+Phase 3.5 menyiapkan konfigurasi manual Web Service terpisah untuk `web/` tanpa mengubah
+service API `formyjob-api-staging` atau root `render.yaml`. Repository root tidak memiliki
+`package.json`; Render Web Service harus memakai **Root Directory** `web`.
+
+| Setting | Nilai |
+|---|---|
+| Runtime | Node |
+| Root Directory | `web` |
+| Build Command | `npm ci && npm run build` |
+| Start Command | `npm start -- -H 0.0.0.0 -p $PORT` |
+| Health Check Path | `/` |
+| `NODE_VERSION` | `24.21.0` |
+
+Environment variable publik (`NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_URL`) di-inline saat
+build, jadi `NEXT_PUBLIC_APP_URL` harus diisi URL Web Service Render yang aktual sebelum
+deploy. `API_BASE_URL` dan `API_REQUEST_TIMEOUT_MS` hanya server-side; halaman belum
+memanggil API. Jangan menaruh secret API, database, JWT, Resend, atau BFF pada variabel
+`NEXT_PUBLIC_*`.
+
+Instruksi lengkap, checklist smoke test pasca-deploy, dan status verifikasi publik ada di
+`../docs/web/PHASE_3_5_DEPLOYMENT_REPORT.md`.
+
 ## Dokumentasi
 
 Lihat `../docs/web/PHASE_3_2_IMPLEMENTATION_REPORT.md` untuk hasil implementasi,
@@ -147,3 +172,5 @@ halaman preview, hasil pengujian, dan blocker.
 Lihat `../docs/web/PHASE_3_4_API_INTEGRATION_PLAN.md` dan
 `../docs/web/PHASE_3_4_INTEGRATION_REPORT.md` untuk audit kontrak API, hasil
 konektivitas staging, fondasi API client, dan rencana aktivasi setelah Gate 0.
+Lihat `../docs/web/PHASE_3_5_DEPLOYMENT_REPORT.md` untuk kesiapan deployment publik
+Render Web Service dan langkah manual yang tersisa.

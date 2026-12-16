@@ -59,7 +59,7 @@ export function AuthShell({ children }: AuthShellProps) {
             Kembali ke beranda
           </AppLink>
           {" · "}
-          FormyJob Phase 1
+          FormyJob · PREVIEW
         </Typography>
       </Box>
     </Box>

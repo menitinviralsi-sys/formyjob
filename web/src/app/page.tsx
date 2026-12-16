@@ -67,7 +67,7 @@ export default function HomePage() {
           >
             <Box sx={{ maxWidth: 700 }}>
               <Chip
-                label="Phase 1 · Web Foundation"
+                label="PREVIEW"
                 size="small"
                 sx={{
                   color: "#DBEAFE",
@@ -183,7 +183,7 @@ export default function HomePage() {
                   variant="caption"
                   sx={{ color: "rgba(255,255,255,0.62)" }}
                 >
-                  Autentikasi dan data API belum diaktifkan pada fase ini.
+                  Autentikasi dan data API belum diaktifkan pada mode PREVIEW ini.
                 </Typography>
               </CardContent>
             </Card>
@@ -193,9 +193,9 @@ export default function HomePage() {
 
       <Container maxWidth="lg" sx={{ py: { xs: 6, md: 8 } }}>
         <Alert severity="info" variant="outlined" sx={{ mb: 5 }}>
-          Fase 1 hanya menyiapkan fondasi antarmuka. Halaman Masuk, Daftar, dan
-          Dashboard masih berupa placeholder yang ditandai jelas; tidak ada
-          autentikasi atau data pekerjaan palsu.
+          Mode PREVIEW: autentikasi dan integrasi API produksi belum diaktifkan.
+          Halaman Masuk, Daftar, dan data workspace masih berupa placeholder;
+          tidak ada data yang dikirim atau disimpan ke server.
         </Alert>
 
         <Typography variant="h4" component="h2">
@@ -263,7 +263,7 @@ export default function HomePage() {
               © 2026 FormyJob
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              app.formyjob.my.id · Phase 1
+              FormyJob Web · PREVIEW
             </Typography>
           </Stack>
         </Container>

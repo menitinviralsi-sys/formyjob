@@ -39,7 +39,14 @@ export function PlaceholderPanel({
             >
               <ConstructionOutlinedIcon aria-hidden="true" />
             </Box>
-            <Chip label="Belum aktif" color="warning" variant="outlined" />
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: "center", flexWrap: "wrap" }}
+            >
+              <Chip label="PREVIEW" color="primary" variant="outlined" />
+              <Chip label="Belum aktif" color="warning" variant="outlined" />
+            </Stack>
           </Stack>
 
           <Box>
