@@ -18,18 +18,30 @@ val debugApiBaseUrl = (
         ?: ""
     ).trim()
 val productionApiBaseUrl = (
-    providers.gradleProperty("TUNTAS_PRODUCTION_API_BASE_URL").orNull
-        ?: providers.environmentVariable("TUNTAS_PRODUCTION_API_BASE_URL").orNull
-        ?: localProperties.getProperty("TUNTAS_PRODUCTION_API_BASE_URL")
+    providers.gradleProperty("FORMYJOB_PRODUCTION_API_BASE_URL").orNull
+        ?: providers.environmentVariable("FORMYJOB_PRODUCTION_API_BASE_URL").orNull
+        ?: localProperties.getProperty("FORMYJOB_PRODUCTION_API_BASE_URL")
         ?: ""
     ).trim()
 val stagingDebugBuild = providers.gradleProperty("tuntasStagingBuild")
     .map { it.toBoolean() }
     .getOrElse(false)
 
+val releaseSigningEnvironment = mapOf(
+    "ANDROID_KEYSTORE_FILE" to providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull,
+    "ANDROID_KEYSTORE_PASSWORD" to providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull,
+    "ANDROID_KEY_ALIAS" to providers.environmentVariable("ANDROID_KEY_ALIAS").orNull,
+    "ANDROID_KEY_PASSWORD" to providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+)
+val missingReleaseSigningEnvironment = releaseSigningEnvironment
+    .filterValues { it.isNullOrBlank() }
+    .keys
+    .toList()
+val releaseKeystoreFile = releaseSigningEnvironment["ANDROID_KEYSTORE_FILE"]?.trim()
+
 if (productionApiBaseUrl.isNotEmpty()
     && !productionApiBaseUrl.startsWith("https://", ignoreCase = true)) {
-    throw GradleException("TUNTAS_PRODUCTION_API_BASE_URL must use HTTPS.")
+    throw GradleException("FORMYJOB_PRODUCTION_API_BASE_URL must use HTTPS.")
 }
 if (stagingDebugBuild) {
     val stagingUri = runCatching { URI(debugApiBaseUrl) }.getOrNull()
@@ -124,6 +136,15 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            releaseKeystoreFile?.takeIf { it.isNotEmpty() }?.let { storeFile = file(it) }
+            storePassword = releaseSigningEnvironment["ANDROID_KEYSTORE_PASSWORD"]
+            keyAlias = releaseSigningEnvironment["ANDROID_KEY_ALIAS"]
+            keyPassword = releaseSigningEnvironment["ANDROID_KEY_PASSWORD"]
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
@@ -131,6 +152,7 @@ android {
             manifestPlaceholders["usesCleartextTraffic"] = (!stagingDebugBuild).toString()
         }
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
             proguardFiles(
@@ -177,9 +199,23 @@ android {
 tasks.configureEach {
     if (name == "preReleaseBuild") {
         doFirst {
+            if (missingReleaseSigningEnvironment.isNotEmpty()) {
+                throw GradleException(
+                    "Release signing is not configured. Set environment variables: " +
+                        missingReleaseSigningEnvironment.joinToString(", ") +
+                        ". Do not use the debug keystore for release builds."
+                )
+            }
+            val keystoreFile = releaseKeystoreFile?.let { file(it) }
+            if (keystoreFile == null || !keystoreFile.isFile) {
+                throw GradleException(
+                    "Release signing is not configured: ANDROID_KEYSTORE_FILE " +
+                        "does not point to an existing keystore file."
+                )
+            }
             if (productionApiBaseUrl.isBlank()) {
                 throw GradleException(
-                    "Set TUNTAS_PRODUCTION_API_BASE_URL to an HTTPS endpoint before building release."
+                    "Set FORMYJOB_PRODUCTION_API_BASE_URL to an HTTPS endpoint before building release."
                 )
             }
         }

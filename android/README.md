@@ -130,18 +130,60 @@ package. Build artifacts must be produced locally and must not be committed.
 - Phase 02E.1 JVM tests: 33 passed, 0 failed, 0 skipped
 - Connected-device suite: not rerun in Phase 02E.1
 
-## Release signing readiness
+## Release signing
 
-Release signing is **not yet available**. The `release` build type has no
-`signingConfig`/`signingConfigs`, and the existing GitHub Actions workflow only builds and
-uploads a debug APK artifact. Debug signing must not be used for public releases, and no
-signing key or release workflow has been created without owner approval.
+Release signing is configured in `android/app/build.gradle.kts` through environment
+variables. The repository never stores the release keystore, alias, or passwords.
 
-Before a public release can be published, the owner must provision the release keystore and
-the proposed secret names (values only in the secret store, never in source):
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`, plus the HTTPS production build variable
-`TUNTAS_PRODUCTION_API_BASE_URL`.
+Required environment variables for a release build:
+
+- `ANDROID_KEYSTORE_FILE` — absolute path to the release keystore on the build machine.
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+- `FORMYJOB_PRODUCTION_API_BASE_URL` — HTTPS production API base URL; the existing validation
+  rejects a missing or non-HTTPS value.
+
+The `release` build type always references the `release` signing config. The build fails
+before packaging when any signing variable is missing, the keystore file does not exist, or
+the production API URL is missing. It never falls back to the debug keystore. Debug builds
+and unit tests do not require signing variables.
+
+Local release build (PowerShell; fill values from the secret store, never commit them):
+
+```powershell
+$env:ANDROID_KEYSTORE_FILE = "<absolute-path-to-release-keystore>"
+$env:ANDROID_KEYSTORE_PASSWORD = "<from-secret-store>"
+$env:ANDROID_KEY_ALIAS = "<release-key-alias>"
+$env:ANDROID_KEY_PASSWORD = "<from-secret-store>"
+$env:FORMYJOB_PRODUCTION_API_BASE_URL = "https://<production-api-host>/api/v1/"
+cd android
+.\gradlew.bat assembleRelease --no-configuration-cache
+```
+
+Do not paste real values into this README or any tracked file. Use
+`--no-configuration-cache` for release builds so signing inputs are not persisted in the
+Gradle configuration cache.
+
+### GitHub Actions release workflow
+
+`.github/workflows/android-release.yml` is a manual `workflow_dispatch` workflow. Configure
+these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `ANDROID_KEYSTORE_BASE64` — base64 encoding of the release keystore file.
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Also configure the repository variable `FORMYJOB_PRODUCTION_API_BASE_URL` with the HTTPS
+production API base URL. Do not use the staging URL for release builds.
+
+The workflow decodes the keystore into `$RUNNER_TEMP`, builds `assembleRelease`, verifies the
+APK with `apksigner`, uploads the signed APK artifact, and removes the temporary keystore in
+an `always()` step. The existing debug workflow remains unchanged.
+
+GitHub Actions secrets cannot be verified from the repository checkout; verify their
+presence in repository settings before running the workflow.
 
 The public website distributes Android APK releases through Supabase Storage bucket
 `android-releases` and metadata in Supabase PostgreSQL table `public.app_releases`

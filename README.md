@@ -74,7 +74,7 @@ For local emulator development, the API URL may point to the host loopback addre
 device needs a reachable LAN or HTTPS endpoint. Do not put database credentials or tokens in
 `local.properties`, source code, Room, logs, or `BuildConfig`.
 
-The release API URL uses `TUNTAS_PRODUCTION_API_BASE_URL` and must start with `https://`. A staging
+The release API URL uses `FORMYJOB_PRODUCTION_API_BASE_URL` and must start with `https://`. A staging
 debug build additionally requires `-PtuntasStagingBuild=true` and an HTTPS hostname that is not an
 IP literal, localhost, or local-only name. See [`android/README.md`](android/README.md).
 
