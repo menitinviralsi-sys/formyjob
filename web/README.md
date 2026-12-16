@@ -49,7 +49,8 @@ Salin `.env.example` menjadi `.env.local`. Semua nilai di bawah ini bukan rahasi
 |---|---|---|---|
 | `NEXT_PUBLIC_APP_NAME` | Browser | `FormyJob` | Nama aplikasi. |
 | `NEXT_PUBLIC_APP_URL` | Browser | `http://localhost:3000` | Basis URL untuk metadata. |
-| `API_BASE_URL` | Server saja | `http://127.0.0.1:8000/api/v1` | Divalidasi oleh `src/lib/env/server.ts`, belum dipakai oleh halaman preview. |
+| `API_BASE_URL` | Server saja | `http://127.0.0.1:8000/api/v1` | Basis URL API yang sudah ada (termasuk prefix `/api/v1`). Divalidasi oleh `src/lib/env/server.ts` dan dipakai oleh fondasi API client server-only; halaman tetap memakai data preview. |
+| `API_REQUEST_TIMEOUT_MS` | Server saja | `10000` | Timeout request API dalam milidetik (range `1000`–`120000`). |
 
 Jangan menaruh secret, token, atau API key di variabel `NEXT_PUBLIC_*`. Token
 sesi tidak boleh disimpan di `localStorage` atau `sessionStorage`.
@@ -99,7 +100,8 @@ web/
 │  │  ├─ brand/               Komponen logo
 │  │  └─ ui/                  State panel, placeholder, page header, link
 │  ├─ config/navigation.ts    Konfigurasi navigasi
-│  ├─ lib/api/client.ts       Skeleton API server-only (belum dipakai)
+│  ├─ lib/api/                Client API server-only, schema, endpoint, logging aman
+│  ├─ lib/data/               Interface repository, adapter preview, mapper DTO API
 │  ├─ lib/env/                Validasi environment client/server
 │  ├─ lib/preview/            Tipe, data, dan repository preview terpisah
 │  └─ theme/                  Theme MUI terpusat dan registry
@@ -127,9 +129,12 @@ Theme terpusat berada di `src/theme/theme.ts` dan dipasang melalui
 horizontal memakai simbol SVG dan teks HTML agar wordmark menggunakan font yang
 sama.
 
-## Batasan Phase 3.2
+## Batasan Phase 3.4
 
-- Belum ada autentikasi, sesi, atau pemanggilan API produksi.
+- Fondasi API client server-only tersedia di `src/lib/api/` dan diuji dengan unit test mock.
+- Integrasi API produksi belum diaktifkan; halaman tetap memakai repository preview.
+- Route handler autentikasi BFF dan pemanggilan backend dengan kredensial nyata belum dibuat
+  sebelum Gate 0 selesai.
 - Data pekerjaan, tugas, tindak lanjut, anggota, profil, dan pengaturan adalah preview.
 - Form preview tidak mengirim atau menyimpan data.
 - Tidak ada tombol yang berpura-pura menyimpan data produksi.
@@ -139,3 +144,6 @@ sama.
 
 Lihat `../docs/web/PHASE_3_2_IMPLEMENTATION_REPORT.md` untuk hasil implementasi,
 halaman preview, hasil pengujian, dan blocker.
+Lihat `../docs/web/PHASE_3_4_API_INTEGRATION_PLAN.md` dan
+`../docs/web/PHASE_3_4_INTEGRATION_REPORT.md` untuk audit kontrak API, hasil
+konektivitas staging, fondasi API client, dan rencana aktivasi setelah Gate 0.

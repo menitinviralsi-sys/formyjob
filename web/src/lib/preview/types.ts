@@ -10,7 +10,7 @@ export type PreviewWorkspace = {
   name: string;
   description: string;
   status: "AKTIF" | "DITUTUP";
-  role: "OWNER" | "ADMIN" | "MEMBER";
+  role: "OWNER" | "ADMIN" | "MEMBER" | "TIDAK_TERSEDIA";
   updatedAt: string;
 };
 
@@ -31,7 +31,7 @@ export type PreviewTask = {
   matterId: string;
   title: string;
   status: PreviewStatus;
-  priority: "TINGGI" | "SEDANG" | "RENDAH";
+  priority: "TINGGI" | "SEDANG" | "RENDAH" | "TIDAK_TERSEDIA";
   dueDate: string;
   assignee: string;
   description: string;
@@ -42,8 +42,8 @@ export type PreviewFollowUp = {
   workspaceId: string;
   matterId: string;
   title: string;
-  status: "MENUNGGU" | "SELESAI";
-  channel: "EMAIL" | "RAPAT" | "TELEPON";
+  status: "MENUNGGU" | "SELESAI" | "DIBATALKAN";
+  channel: "EMAIL" | "RAPAT" | "TELEPON" | "TIDAK_TERSEDIA";
   dueAt: string;
   notes: string;
 };
