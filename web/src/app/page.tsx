@@ -15,6 +15,14 @@ import type { Metadata } from "next";
 import { FormyJobLogo } from "@/components/brand/FormyJobLogo";
 import { DownloadApkButton } from "@/components/download/DownloadApkButton";
 import { LinkButton } from "@/components/ui/LinkButton";
+import {
+  formatAndroidFileSize,
+  formatAndroidReleaseDate,
+  getAndroidReleaseStatusLabel,
+} from "@/lib/download/android-apk";
+import { getActiveAndroidRelease } from "@/lib/download/android-release";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: {
@@ -50,7 +58,17 @@ const features = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const releaseState = await getActiveAndroidRelease();
+  const release =
+    releaseState.status === "available" ? releaseState.release : null;
+  const releaseStatusLabel = getAndroidReleaseStatusLabel(releaseState);
+  const releaseSummary = release
+    ? `Status rilis Android: ${releaseStatusLabel} · Versi ${release.versionName} (kode ${release.versionCode}) · ${formatAndroidFileSize(release.fileSize)} · ${formatAndroidReleaseDate(release.publishedAt)}. Tombol download mengarah ke berkas APK rilis aktif.`
+    : releaseState.status === "error"
+      ? "Status rilis Android: Belum tersedia. Metadata rilis belum dapat dimuat saat ini."
+      : "Status rilis Android: Belum tersedia. Tombol download akan aktif setelah rilis APK dipublikasikan.";
+
   return (
     <Box component="main">
       <Box
@@ -118,7 +136,11 @@ export default function HomePage() {
                   alignItems: { xs: "stretch", sm: "center" },
                 }}
               >
-                <DownloadApkButton variant="contained" size="large" />
+                <DownloadApkButton
+                  href={release?.downloadUrl}
+                  variant="contained"
+                  size="large"
+                />
                 <LinkButton
                   href="/download"
                   variant="outlined"
@@ -143,8 +165,7 @@ export default function HomePage() {
                   color: "rgba(255,255,255,0.74)",
                 }}
               >
-                Status rilis Android: menunggu release pertama. Tombol download
-                mengarah ke URL permanen GitHub Releases untuk aset FormyJob.apk.
+                {releaseSummary}
               </Typography>
               <Stack
                 direction={{ xs: "column", sm: "row" }}

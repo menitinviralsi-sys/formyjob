@@ -17,19 +17,22 @@ import { FormyJobLogo } from "@/components/brand/FormyJobLogo";
 import { DownloadApkButton } from "@/components/download/DownloadApkButton";
 import { LinkButton } from "@/components/ui/LinkButton";
 import {
-  ANDROID_APK_ASSET_NAME,
-  ANDROID_APK_DOWNLOAD_URL,
   ANDROID_APP_NAME,
   ANDROID_MIN_SDK,
   ANDROID_MIN_VERSION_NAME,
   ANDROID_PACKAGE_FORMAT,
   ANDROID_PLATFORM,
-  ANDROID_RELEASE_STATUS_LABEL,
+  formatAndroidFileSize,
+  formatAndroidReleaseDate,
+  getAndroidReleaseStatusLabel,
 } from "@/lib/download/android-apk";
+import { getActiveAndroidRelease } from "@/lib/download/android-release";
+
+export const dynamic = "force-dynamic";
 
 const PAGE_TITLE = "Download APK FormyJob Terbaru untuk Android";
 const PAGE_DESCRIPTION =
-  "Unduh APK FormyJob untuk Android melalui URL permanen GitHub Releases. Lihat persyaratan minimum Android, cara instalasi, peringatan izin, dan status rilis publik.";
+  "Unduh APK FormyJob untuk Android melalui distribusi rilis resmi. Lihat status ketersediaan, versi, ukuran berkas, tanggal rilis, persyaratan minimum Android, cara instalasi, dan peringatan izin.";
 
 const ogImage = {
   url: "/brand/og-image.png",
@@ -61,21 +64,51 @@ export const metadata: Metadata = {
   },
 };
 
-const appFacts = [
-  { label: "Nama aplikasi", value: ANDROID_APP_NAME },
-  { label: "Platform", value: ANDROID_PLATFORM },
-  { label: "Format", value: ANDROID_PACKAGE_FORMAT },
-  { label: "Persyaratan minimum", value: ANDROID_MIN_VERSION_NAME },
-] as const;
+export default async function DownloadPage() {
+  const releaseState = await getActiveAndroidRelease();
+  const release =
+    releaseState.status === "available" ? releaseState.release : null;
+  const statusLabel = getAndroidReleaseStatusLabel(releaseState);
 
-const installSteps = [
-  `Ketuk tombol Download APK Terbaru untuk membuka URL GitHub Releases dan mengunduh berkas ${ANDROID_APK_ASSET_NAME}.`,
-  "Jika diminta, izinkan browser atau pengelola file yang kamu gunakan untuk menginstal aplikasi dari sumber ini.",
-  `Buka ${ANDROID_APK_ASSET_NAME} dari notifikasi atau folder Unduhan.`,
-  "Ikuti petunjuk di layar, lalu pilih Instal.",
-] as const;
+  const minimumAndroidLabel =
+    release && release.minSdk !== ANDROID_MIN_SDK
+      ? `Android API level ${release.minSdk}+`
+      : ANDROID_MIN_VERSION_NAME;
 
-export default function DownloadPage() {
+  const appFacts = [
+    { label: "Nama aplikasi", value: ANDROID_APP_NAME },
+    { label: "Platform", value: ANDROID_PLATFORM },
+    { label: "Format", value: ANDROID_PACKAGE_FORMAT },
+    { label: "Persyaratan minimum", value: minimumAndroidLabel },
+  ] as const;
+
+  const releaseFacts = [
+    { label: "Status ketersediaan", value: statusLabel },
+    {
+      label: "Versi",
+      value: release
+        ? `${release.versionName} (kode ${release.versionCode})`
+        : statusLabel,
+    },
+    {
+      label: "Ukuran file",
+      value: release ? formatAndroidFileSize(release.fileSize) : statusLabel,
+    },
+    {
+      label: "Tanggal rilis",
+      value: release ? formatAndroidReleaseDate(release.publishedAt) : statusLabel,
+    },
+  ] as const;
+
+  const installSteps = [
+    release
+      ? `Ketuk tombol Download APK Terbaru untuk mengunduh berkas ${release.fileName}.`
+      : "Ketuk tombol Download APK Terbaru setelah rilis aktif tersedia untuk mengunduh berkas APK.",
+    "Jika diminta, izinkan browser atau pengelola file yang kamu gunakan untuk menginstal aplikasi dari sumber ini.",
+    `Buka ${release?.fileName ?? "berkas APK"} dari notifikasi atau folder Unduhan.`,
+    "Ikuti petunjuk di layar, lalu pilih Instal.",
+  ] as const;
+
   return (
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <Box
@@ -145,7 +178,8 @@ export default function DownloadPage() {
                 }}
               >
                 Unduh {ANDROID_APP_NAME} untuk {ANDROID_PLATFORM} dalam format{" "}
-                {ANDROID_PACKAGE_FORMAT} melalui satu tautan permanen GitHub Releases.
+                {ANDROID_PACKAGE_FORMAT} melalui tautan resmi rilis aktif
+                FormyJob.
               </Typography>
 
               <Stack
@@ -158,17 +192,33 @@ export default function DownloadPage() {
                   flexWrap: "wrap",
                 }}
               >
-                <DownloadApkButton variant="contained" size="large" />
+                <DownloadApkButton
+                  href={release?.downloadUrl}
+                  variant="contained"
+                  size="large"
+                />
                 <Chip
-                  icon={<WarningAmberRoundedIcon aria-hidden="true" />}
-                  label={ANDROID_RELEASE_STATUS_LABEL}
+                  icon={
+                    release ? (
+                      <CheckCircleOutlineRoundedIcon aria-hidden="true" />
+                    ) : (
+                      <WarningAmberRoundedIcon aria-hidden="true" />
+                    )
+                  }
+                  label={statusLabel}
                   variant="outlined"
                   sx={{
                     minHeight: 42,
-                    color: "#FFF4E5",
-                    borderColor: "rgba(255,180,84,0.7)",
-                    backgroundColor: "rgba(255,149,0,0.16)",
-                    "& .MuiChip-icon": { color: "#FFB454" },
+                    color: release ? "#DCFCE7" : "#FFF4E5",
+                    borderColor: release
+                      ? "rgba(134,239,172,0.7)"
+                      : "rgba(255,180,84,0.7)",
+                    backgroundColor: release
+                      ? "rgba(22,163,74,0.22)"
+                      : "rgba(255,149,0,0.16)",
+                    "& .MuiChip-icon": {
+                      color: release ? "#86EFAC" : "#FFB454",
+                    },
                   }}
                 />
               </Stack>
@@ -180,9 +230,9 @@ export default function DownloadPage() {
                   color: "rgba(255,255,255,0.72)",
                 }}
               >
-                Tautan mengarah ke aset {ANDROID_APK_ASSET_NAME} pada GitHub
-                Releases. APK release yang ditandatangani belum diterbitkan saat
-                ini.
+                {release
+                  ? `Tautan mengarah ke berkas ${release.fileName} rilis ${release.versionName} pada penyimpanan rilis resmi FormyJob.`
+                  : "Rilis APK aktif belum tersedia untuk diunduh saat ini. Nomor versi, ukuran, dan tanggal rilis tidak ditampilkan sampai metadata rilis terverifikasi tersedia."}
               </Typography>
             </Box>
           </Stack>
@@ -192,20 +242,85 @@ export default function DownloadPage() {
       <Box component="main" sx={{ flexGrow: 1, py: { xs: 5, md: 7 } }}>
         <Container maxWidth="lg">
           <Stack spacing={{ xs: 5, md: 7 }}>
-            <Alert
-              severity="warning"
-              variant="outlined"
-              sx={{ borderRadius: 2, alignItems: "flex-start" }}
-            >
-              <AlertTitle>
-                Publikasi APK release menunggu release pertama
-              </AlertTitle>
-              Release signing Android belum tersedia dan belum ada GitHub Release
-              berisi {ANDROID_APK_ASSET_NAME}. Tombol unduh di halaman ini sudah
-              menunjuk ke URL permanen dan akan mengunduh berkas setelah release
-              pertama diterbitkan serta diverifikasi. Nomor versi, ukuran, dan
-              tanggal rilis tidak ditampilkan sampai sumbernya terverifikasi.
-            </Alert>
+            {release ? (
+              <Alert
+                severity="success"
+                variant="outlined"
+                sx={{ borderRadius: 2, alignItems: "flex-start" }}
+              >
+                <AlertTitle>Rilis Android tersedia</AlertTitle>
+                Versi {release.versionName} (kode {release.versionCode}) tersedia
+                untuk diunduh. Ukuran berkas{" "}
+                {formatAndroidFileSize(release.fileSize)}, tanggal rilis{" "}
+                {formatAndroidReleaseDate(release.publishedAt)}.
+              </Alert>
+            ) : releaseState.status === "error" ? (
+              <Alert
+                severity="warning"
+                variant="outlined"
+                sx={{ borderRadius: 2, alignItems: "flex-start" }}
+              >
+                <AlertTitle>Status rilis belum dapat dimuat</AlertTitle>
+                Rilis APK belum tersedia untuk diunduh saat ini. Coba muat ulang
+                halaman beberapa saat lagi.
+              </Alert>
+            ) : (
+              <Alert
+                severity="warning"
+                variant="outlined"
+                sx={{ borderRadius: 2, alignItems: "flex-start" }}
+              >
+                <AlertTitle>Rilis APK belum tersedia</AlertTitle>
+                Belum tersedia rilis APK aktif untuk diunduh saat ini. Tombol
+                Download APK Terbaru dinonaktifkan sampai rilis dipublikasikan
+                dan terverifikasi. Nomor versi, ukuran, dan tanggal rilis tidak
+                ditampilkan.
+              </Alert>
+            )}
+
+            <Box component="section" aria-labelledby="release-info-heading">
+              <Typography
+                variant="h5"
+                component="h2"
+                id="release-info-heading"
+              >
+                Informasi rilis Android
+              </Typography>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    sm: "repeat(2, 1fr)",
+                    md: "repeat(4, 1fr)",
+                  },
+                  gap: 2,
+                  mt: 2.5,
+                }}
+              >
+                {releaseFacts.map((fact) => (
+                  <Card key={fact.label}>
+                    <CardContent sx={{ p: 2.5 }}>
+                      <Typography variant="overline" color="text.secondary">
+                        {fact.label}
+                      </Typography>
+                      <Typography variant="h6" sx={{ mt: 0.5 }}>
+                        {fact.value}
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                ))}
+              </Box>
+              {release?.releaseNotes ? (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ mt: 2, whiteSpace: "pre-line" }}
+                >
+                  Catatan rilis: {release.releaseNotes}
+                </Typography>
+              ) : null}
+            </Box>
 
             <Box component="section" aria-labelledby="download-facts-heading">
               <Typography
@@ -246,8 +361,8 @@ export default function DownloadPage() {
                 sx={{ mt: 2 }}
               >
                 Persyaratan minimum mengikuti konfigurasi minSdk aplikasi Android
-                (API level {ANDROID_MIN_SDK}). Halaman ini tidak menjamin
-                kompatibilitas perangkat tertentu.
+                (API level {release?.minSdk ?? ANDROID_MIN_SDK}). Halaman ini
+                tidak menjamin kompatibilitas perangkat tertentu.
               </Typography>
             </Box>
 
@@ -332,12 +447,13 @@ export default function DownloadPage() {
                         <InfoOutlinedIcon aria-hidden="true" />
                       </Box>
                       <Typography variant="h5" component="h2">
-                        Tautan unduhan permanen
+                        Tautan unduhan resmi
                       </Typography>
                     </Stack>
                     <Typography color="text.secondary" sx={{ mt: 2 }}>
-                      Tautan ini selalu menunjuk ke aset {ANDROID_APK_ASSET_NAME}{" "}
-                      pada rilis terbaru repository GitHub {ANDROID_APP_NAME}.
+                      {release
+                        ? `Tautan ini menunjuk ke berkas ${release.fileName} untuk rilis ${release.versionName} pada penyimpanan rilis resmi FormyJob.`
+                        : "Tautan unduhan akan tampil di sini setelah rilis APK aktif tersedia."}
                     </Typography>
                     <Box
                       sx={{
@@ -349,23 +465,30 @@ export default function DownloadPage() {
                         backgroundColor: "background.default",
                       }}
                     >
-                      <Typography
-                        component="a"
-                        href={ANDROID_APK_DOWNLOAD_URL}
-                        variant="body2"
-                        sx={{
-                          display: "block",
-                          color: "primary.main",
-                          fontWeight: 600,
-                          overflowWrap: "anywhere",
-                          wordBreak: "break-word",
-                        }}
-                      >
-                        {ANDROID_APK_DOWNLOAD_URL}
-                      </Typography>
+                      {release ? (
+                        <Typography
+                          component="a"
+                          href={release.downloadUrl}
+                          variant="body2"
+                          sx={{
+                            display: "block",
+                            color: "primary.main",
+                            fontWeight: 600,
+                            overflowWrap: "anywhere",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {release.downloadUrl}
+                        </Typography>
+                      ) : (
+                        <Typography variant="body2" color="text.secondary">
+                          {statusLabel}
+                        </Typography>
+                      )}
                     </Box>
                     <Box sx={{ mt: 2.5 }}>
                       <DownloadApkButton
+                        href={release?.downloadUrl}
                         variant="contained"
                         size="large"
                         sx={{ width: { xs: "100%", sm: "auto" } }}
@@ -378,7 +501,8 @@ export default function DownloadPage() {
                       sx={{ mt: 1.5 }}
                     >
                       Tidak memerlukan akun atau login FormyJob. Pengunduhan
-                      diarahkan langsung ke GitHub Releases.
+                      diarahkan langsung ke berkas APK pada penyimpanan rilis
+                      resmi FormyJob.
                     </Typography>
                   </CardContent>
                 </Card>
@@ -418,7 +542,7 @@ export default function DownloadPage() {
               © 2026 {ANDROID_APP_NAME}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              Halaman unduhan publik · Status: {ANDROID_RELEASE_STATUS_LABEL}
+              Halaman unduhan publik · Status: {statusLabel}
             </Typography>
           </Stack>
         </Container>

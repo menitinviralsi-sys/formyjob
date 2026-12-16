@@ -1,8 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const DOWNLOAD_URL =
-  "https://github.com/menitinviralsi-sys/formyjob/releases/latest/download/FormyJob.apk";
-
 function attachRuntimeChecks(page: Page) {
   const consoleErrors: string[] = [];
   const failedRequests: string[] = [];
@@ -37,8 +34,8 @@ async function assertNoHorizontalOverflow(page: Page) {
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
 }
 
-test.describe("Phase 4.3 Android APK download", () => {
-  test("homepage exposes the permanent APK download link and pending status", async ({
+test.describe("Android APK download through Supabase release metadata", () => {
+  test("homepage exposes the unavailable release state without fake download links", async ({
     page,
   }) => {
     const runtime = attachRuntimeChecks(page);
@@ -51,18 +48,18 @@ test.describe("Phase 4.3 Android APK download", () => {
       }),
     ).toBeVisible();
 
-    const downloadLink = page.getByRole("link", {
+    const downloadControl = page.getByRole("button", {
       name: "Download APK Terbaru",
     });
-    await expect(downloadLink).toBeVisible();
-    await expect(downloadLink).toHaveAttribute("href", DOWNLOAD_URL);
+    await expect(downloadControl).toBeVisible();
+    await expect(downloadControl).toBeDisabled();
 
     const infoLink = page.getByRole("link", { name: "Informasi unduhan" });
     await expect(infoLink).toBeVisible();
     await expect(infoLink).toHaveAttribute("href", "/download");
 
     await expect(
-      page.getByText("menunggu release pertama", { exact: false }).first(),
+      page.getByText("Status rilis Android: Belum tersedia", { exact: false }).first(),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Masuk" })).toHaveAttribute(
       "href",
@@ -73,12 +70,16 @@ test.describe("Phase 4.3 Android APK download", () => {
       "/register",
     );
 
+    const html = await page.content();
+    expect(html).not.toMatch(/github\.com\/menitinviralsi-sys\/formyjob/i);
+    expect(html).not.toMatch(/GitHub Releases/i);
+
     await assertNoHorizontalOverflow(page);
     expect(runtime.consoleErrors).toEqual([]);
     expect(runtime.failedRequests).toEqual([]);
   });
 
-  test("/download renders required Android APK information and real download links", async ({
+  test("/download shows the unavailable release state, metadata fields, and disabled download actions", async ({
     page,
   }) => {
     const runtime = attachRuntimeChecks(page);
@@ -92,6 +93,18 @@ test.describe("Phase 4.3 Android APK download", () => {
         name: "Download APK FormyJob Terbaru",
       }),
     ).toBeVisible();
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Informasi rilis Android" }),
+    ).toBeVisible();
+    for (const label of [
+      "Status ketersediaan",
+      "Versi",
+      "Ukuran file",
+      "Tanggal rilis",
+    ]) {
+      await expect(page.getByText(label, { exact: true })).toBeVisible();
+    }
 
     await expect(page.getByText("Nama aplikasi", { exact: true })).toBeVisible();
     await expect(page.getByText("Platform", { exact: true })).toBeVisible();
@@ -107,7 +120,7 @@ test.describe("Phase 4.3 Android APK download", () => {
       page.getByRole("heading", { level: 2, name: "Cara instalasi" }),
     ).toBeVisible();
     await expect(
-      page.getByText(/buka URL GitHub Releases dan mengunduh berkas/i),
+      page.getByText(/setelah rilis aktif tersedia untuk mengunduh berkas APK/i),
     ).toBeVisible();
 
     await expect(
@@ -120,43 +133,42 @@ test.describe("Phase 4.3 Android APK download", () => {
     ).toBeVisible();
 
     await expect(
-      page.getByText("Publikasi APK release menunggu release pertama", {
-        exact: true,
-      }),
+      page.getByText("Rilis APK belum tersedia", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("Menunggu release pertama", { exact: true }).first(),
+      page.getByText("Belum tersedia", { exact: true }).first(),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        /APK release yang ditandatangani belum diterbitkan saat ini/i,
-      ),
+      page.getByText(/Belum tersedia rilis APK aktif untuk diunduh saat ini/i),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        /Nomor versi, ukuran, dan tanggal rilis tidak ditampilkan/i,
-      ),
+      page
+        .getByText(/Nomor versi, ukuran, dan tanggal rilis tidak ditampilkan/i)
+        .first(),
     ).toBeVisible();
+
+    const downloadButtons = page.getByRole("button", {
+      name: "Download APK Terbaru",
+    });
+    const buttonCount = await downloadButtons.count();
+    expect(buttonCount).toBeGreaterThanOrEqual(2);
+    for (let index = 0; index < buttonCount; index += 1) {
+      await expect(downloadButtons.nth(index)).toBeDisabled();
+    }
 
     const downloadLinks = page.getByRole("link", {
       name: "Download APK Terbaru",
     });
-    const linkCount = await downloadLinks.count();
-    expect(linkCount).toBeGreaterThanOrEqual(2);
-    for (let index = 0; index < linkCount; index += 1) {
-      await expect(downloadLinks.nth(index)).toHaveAttribute(
-        "href",
-        DOWNLOAD_URL,
-      );
-    }
-
-    const permanentUrlLink = page.getByRole("link", { name: DOWNLOAD_URL });
-    await expect(permanentUrlLink).toBeVisible();
-    await expect(permanentUrlLink).toHaveAttribute("href", DOWNLOAD_URL);
+    await expect(downloadLinks).toHaveCount(0);
 
     await expect(
       page.getByText(/tidak memerlukan akun atau login FormyJob/i),
     ).toBeVisible();
+
+    const html = await page.content();
+    expect(html).not.toMatch(/github\.com\/menitinviralsi-sys\/formyjob/i);
+    expect(html).not.toMatch(/GitHub Releases/i);
+    expect(html).not.toMatch(/\/storage\/v1\/object\/public\/android-releases\//i);
 
     await assertNoHorizontalOverflow(page);
     expect(runtime.consoleErrors).toEqual([]);

@@ -143,8 +143,10 @@ the proposed secret names (values only in the secret store, never in source):
 `ANDROID_KEY_PASSWORD`, plus the HTTPS production build variable
 `TUNTAS_PRODUCTION_API_BASE_URL`.
 
-The public website links to the permanent GitHub Releases asset URL
-`https://github.com/menitinviralsi-sys/formyjob/releases/latest/download/FormyJob.apk`
-with asset name `FormyJob.apk`. No GitHub Release exists yet, so public download status is
-marked as waiting for the first signed release. Full audit, website status, and manual
-steps are in `../docs/web/PHASE_4_3_ANDROID_APK_DOWNLOAD_REPORT.md`.
+The public website distributes Android APK releases through Supabase Storage bucket
+`android-releases` and metadata in Supabase PostgreSQL table `public.app_releases`
+(active release only). GitHub Releases is no longer the website download source. No
+signed release APK has been uploaded or published yet, so the website status is
+`Belum tersedia`. Procedure and verification steps are in
+`../docs/deployment/ANDROID_APK_SUPABASE_RUNBOOK.md`, and the Phase 4.4 implementation
+report is in `../docs/web/PHASE_4_4_ANDROID_APK_SUPABASE_REPORT.md`.

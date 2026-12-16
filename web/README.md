@@ -51,6 +51,8 @@ Salin `.env.example` menjadi `.env.local`. Semua nilai di bawah ini bukan rahasi
 | `NEXT_PUBLIC_APP_URL` | Browser | `http://localhost:3000` (development); `https://formyjob.my.id` (production fallback) | Basis URL untuk metadata. Pada build production (`NODE_ENV=production`), nilai kosong, tidak valid, non-HTTPS, atau loopback/localhost tidak pernah dipakai; resolver jatuh ke origin kanonik `https://formyjob.my.id`. Tetap disarankan mengisi origin HTTPS kanonik secara eksplisit di Vercel sebelum build. |
 | `API_BASE_URL` | Server saja | `http://127.0.0.1:8000/api/v1` | Basis URL API yang sudah ada (termasuk prefix `/api/v1`). Divalidasi oleh `src/lib/env/server.ts` dan dipakai oleh fondasi API client server-only; halaman tetap memakai data preview. |
 | `API_REQUEST_TIMEOUT_MS` | Server saja | `10000` | Timeout request API dalam milidetik (range `1000`–`120000`). |
+| `SUPABASE_URL` | Server saja | tidak diset | Base URL project Supabase (`https://<project-ref>.supabase.co`) untuk membaca metadata rilis Android aktif melalui PostgREST. Jika tidak diset, website menampilkan status `Belum tersedia` tanpa mengklaim versi/ukuran/tanggal. |
+| `SUPABASE_ANON_KEY` | Server saja | tidak diset | Kunci anon/publishable Supabase yang dibatasi RLS (hanya membaca rilis aktif terpublikasi). Jangan gunakan `service_role` di sini, jangan beri prefix `NEXT_PUBLIC_`, dan jangan commit nilainya. Kode menolak kunci yang tampak seperti `service_role`/`sb_secret_`. |
 
 Jangan menaruh secret, token, atau API key di variabel `NEXT_PUBLIC_*`. Token
 sesi tidak boleh disimpan di `localStorage` atau `sessionStorage`.
@@ -72,7 +74,7 @@ npm run test:e2e   # Playwright terhadap production build
 | Route | Status |
 |---|---|
 | `/` | Entry point publik. |
-| `/download` | Halaman unduhan APK Android dengan URL permanen GitHub Releases; status publik menunggu release pertama. |
+| `/download` | Halaman unduhan APK Android berbasis metadata rilis Supabase; menampilkan versi, ukuran, tanggal rilis, dan status `Tersedia`/`Belum tersedia`, dengan tombol nonaktif bila belum ada rilis aktif. |
 | `/login` | Placeholder autentikasi, belum aktif. |
 | `/register` | Placeholder registrasi, belum aktif. |
 | `/workspaces` | Daftar workspace preview dan pemilih workspace. |
@@ -107,7 +109,7 @@ web/
 │  ├─ lib/api/                Client API server-only, schema, endpoint, logging aman
 │  ├─ lib/data/               Interface repository, adapter preview, mapper DTO API
 │  ├─ lib/env/                Validasi environment client/server
-│  ├─ lib/download/            Konstanta URL permanent APK dan status rilis Android
+│  ├─ lib/download/           Metadata rilis Supabase server-only, validasi, dan format tampilan
 │  ├─ lib/preview/            Tipe, data, dan repository preview terpisah
 │  └─ theme/                  Theme MUI terpusat dan registry
 └─ next.config.ts             Header keamanan dasar
@@ -184,11 +186,20 @@ manual publikasi APK.
 ## Download APK Android
 
 Homepage menyediakan tombol utama `Download APK Terbaru` dan halaman `/download` yang
-mengarah ke URL permanen:
+membaca metadata rilis aktif dari Supabase PostgreSQL (`public.app_releases`) dan
+mengarahkan unduhan ke Supabase Storage bucket publik `android-releases`:
 
-`https://github.com/menitinviralsi-sys/formyjob/releases/latest/download/FormyJob.apk`
+`<SUPABASE_URL>/storage/v1/object/public/android-releases/<file_path>`
 
-Halaman dan tombol tidak memerlukan login, BFF, database, atau backend API. Release signing
-Android dan GitHub Release pertama belum tersedia, sehingga status publik ditandai
-`Menunggu release pertama` dan tautan belum dapat mengunduh APK sampai release diterbitkan
-serta diverifikasi.
+`SUPABASE_URL` dan `SUPABASE_ANON_KEY` hanya dibaca di server (tanpa `NEXT_PUBLIC_*,
+tanpa `service_role`). Halaman `/` dan `/download` dirender dinamis per request sehingga
+rilis aktif terbaru langsung terbaca setelah metadata dipublikasikan tanpa mengubah kode.
+Bila metadata belum tersedia, tidak dapat dimuat, atau tidak ada rilis aktif, status
+ditampilkan sebagai `Belum tersedia` dan tombol download dinonaktifkan tanpa data versi,
+ukuran, atau tanggal palsu.
+
+Prosedur migration, upload APK, publikasi versi baru, verifikasi checksum, dan rollback
+ada di `../docs/deployment/ANDROID_APK_SUPABASE_RUNBOOK.md`. Laporan implementasi ada di
+`../docs/web/PHASE_4_4_ANDROID_APK_SUPABASE_REPORT.md`. Penerapan bucket/migration,
+konfigurasi environment Vercel, upload APK release bertanda tangan, dan unduhan nyata
+masih memerlukan tindakan pemilik project dan belum diklaim terverifikasi di produksi.

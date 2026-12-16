@@ -61,6 +61,7 @@ __pycache__/
 # Database dumps, backups, and archives
 *.dump
 *.sql
+!supabase/migrations/**/*.sql
 *.sqlite
 *.sqlite3
 *.sqlite-*
