@@ -9,6 +9,9 @@ import { PlaceholderPanel } from "@/components/ui/PlaceholderPanel";
 export const metadata: Metadata = {
   title: "Daftar",
   description: "Halaman registrasi FormyJob.",
+  alternates: {
+    canonical: "/register",
+  },
 };
 
 export default function RegisterPage() {

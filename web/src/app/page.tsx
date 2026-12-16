@@ -11,9 +11,16 @@ import Container from "@mui/material/Container";
 import Divider from "@mui/material/Divider";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import type { Metadata } from "next";
 
 import { FormyJobLogo } from "@/components/brand/FormyJobLogo";
 import { LinkButton } from "@/components/ui/LinkButton";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 const foundations = [
   "Next.js App Router",

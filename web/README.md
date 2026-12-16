@@ -48,7 +48,7 @@ Salin `.env.example` menjadi `.env.local`. Semua nilai di bawah ini bukan rahasi
 | Variabel | Scope | Default | Keterangan |
 |---|---|---|---|
 | `NEXT_PUBLIC_APP_NAME` | Browser | `FormyJob` | Nama aplikasi. |
-| `NEXT_PUBLIC_APP_URL` | Browser | `http://localhost:3000` | Basis URL untuk metadata. |
+| `NEXT_PUBLIC_APP_URL` | Browser | `http://localhost:3000` (development); `https://formyjob.my.id` (production fallback) | Basis URL untuk metadata. Pada build production (`NODE_ENV=production`), nilai kosong, tidak valid, non-HTTPS, atau loopback/localhost tidak pernah dipakai; resolver jatuh ke origin kanonik `https://formyjob.my.id`. Tetap disarankan mengisi origin HTTPS kanonik secara eksplisit di Vercel sebelum build. |
 | `API_BASE_URL` | Server saja | `http://127.0.0.1:8000/api/v1` | Basis URL API yang sudah ada (termasuk prefix `/api/v1`). Divalidasi oleh `src/lib/env/server.ts` dan dipakai oleh fondasi API client server-only; halaman tetap memakai data preview. |
 | `API_REQUEST_TIMEOUT_MS` | Server saja | `10000` | Timeout request API dalam milidetik (range `1000`–`120000`). |
 
@@ -141,28 +141,27 @@ sama.
 - Tidak ada tombol yang berpura-pura menyimpan data produksi.
 - Backend FastAPI, database Supabase, Resend, DNS, dan Render tidak diubah.
 
-## Deployment publik (Render)
+## Deployment publik (Vercel)
 
-Phase 3.5 menyiapkan konfigurasi manual Web Service terpisah untuk `web/` tanpa mengubah
-service API `formyjob-api-staging` atau root `render.yaml`. Repository root tidak memiliki
-`package.json`; Render Web Service harus memakai **Root Directory** `web`.
+Topologi produksi web yang teramati adalah Vercel project `formyjob-web` dengan domain
+kanonik `https://formyjob.my.id`; repository ini tidak memiliki `vercel.json` sehingga
+sebagian besar setting dikelola melalui Dashboard Vercel dan belum diverifikasi dari sumber.
+Instruksi Render Web Service pada Phase 3.5 bersifat historis, bukan topologi web aktif.
 
-| Setting | Nilai |
+| Item | Status / nilai |
 |---|---|
-| Runtime | Node |
-| Root Directory | `web` |
-| Build Command | `npm ci && npm run build` |
-| Start Command | `npm start -- -H 0.0.0.0 -p $PORT` |
-| Health Check Path | `/` |
-| `NODE_VERSION` | `24.21.0` |
+| Project Vercel | `formyjob-web` (nama dari konteks deployment; belum dashboard-verified) |
+| Root directory | `web` (belum dashboard-verified) |
+| Canonical origin | `https://formyjob.my.id` |
+| `NEXT_PUBLIC_APP_URL` | Isi origin kanonik HTTPS sebelum build produksi. Build production tidak akan memancarkan localhost meskipun nilai kosong/loopback karena resolver metadata jatuh ke origin kanonik. |
+| Metadata | Favicon, Open Graph, title, description, dan canonical halaman statis dirender dari origin production; diuji di E2E. |
+| Server-only variables | `API_BASE_URL`, `API_REQUEST_TIMEOUT_MS`, dan variabel BFF harus diset di environment Vercel (bukan `NEXT_PUBLIC_*`). Keberadaan nilainya belum diverifikasi. |
+| Security headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, tanpa `X-Powered-By`; `HSTS` dipasang di edge Vercel. |
+| `Access-Control-Allow-Origin: *` | Teramati pada respons production Vercel. Audit source/konfigurasi aplikasi tidak menemukan header CORS; header tersebut berasal dari lapisan platform/edge Vercel dan harus diverifikasi/diubah manual di Dashboard. |
 
-Environment variable publik (`NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_URL`) di-inline saat
-build, jadi `NEXT_PUBLIC_APP_URL` harus diisi URL Web Service Render yang aktual sebelum
-deploy. `API_BASE_URL` dan `API_REQUEST_TIMEOUT_MS` hanya server-side; halaman belum
-memanggil API. Jangan menaruh secret API, database, JWT, Resend, atau BFF pada variabel
-`NEXT_PUBLIC_*`.
-
-Instruksi lengkap, checklist smoke test pasca-deploy, dan status verifikasi publik ada di
+Detail audit, checklist Gate 0, dan pekerjaan manual yang tersisa ada di
+`../docs/web/PHASE_4_1A_HARDENING_REPORT.md` dan
+`../docs/web/PHASE_4_1A_GATE0_CHECKLIST.md`. Instruksi Render Web Service historis ada di
 `../docs/web/PHASE_3_5_DEPLOYMENT_REPORT.md`.
 
 ## Dokumentasi

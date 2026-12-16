@@ -14,6 +14,9 @@ import { previewRepository } from "@/lib/preview/repository";
 export const metadata: Metadata = {
   title: "Workspace",
   description: "Pemilihan workspace preview FormyJob.",
+  alternates: {
+    canonical: "/workspaces",
+  },
 };
 
 export default function WorkspacesPage() {

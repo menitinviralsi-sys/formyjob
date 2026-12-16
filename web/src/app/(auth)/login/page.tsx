@@ -9,6 +9,9 @@ import { PlaceholderPanel } from "@/components/ui/PlaceholderPanel";
 export const metadata: Metadata = {
   title: "Masuk",
   description: "Halaman masuk FormyJob.",
+  alternates: {
+    canonical: "/login",
+  },
 };
 
 export default function LoginPage() {
