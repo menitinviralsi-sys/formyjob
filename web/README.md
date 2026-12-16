@@ -72,6 +72,7 @@ npm run test:e2e   # Playwright terhadap production build
 | Route | Status |
 |---|---|
 | `/` | Entry point publik. |
+| `/download` | Halaman unduhan APK Android dengan URL permanen GitHub Releases; status publik menunggu release pertama. |
 | `/login` | Placeholder autentikasi, belum aktif. |
 | `/register` | Placeholder registrasi, belum aktif. |
 | `/workspaces` | Daftar workspace preview dan pemilih workspace. |
@@ -92,6 +93,7 @@ web/
 │  ├─ app/
 │  │  ├─ (app)/w/[workspaceId]/   Layout workspace + dashboard
 │  │  ├─ (auth)/                  Login dan register
+│  │  ├─ download/                Halaman dan tombol download APK Android
 │  │  ├─ error.tsx                Error boundary
 │  │  ├─ loading.tsx              Loading state global
 │  │  └─ not-found.tsx            404
@@ -99,11 +101,13 @@ web/
 │  │  ├─ app-shell/           Sidebar, topbar, shell responsif
 │  │  ├─ auth/                Kerangka halaman autentikasi
 │  │  ├─ brand/               Komponen logo
+│  │  ├─ download/            Tombol download APK
 │  │  └─ ui/                  State panel, placeholder, page header, link
 │  ├─ config/navigation.ts    Konfigurasi navigasi
 │  ├─ lib/api/                Client API server-only, schema, endpoint, logging aman
 │  ├─ lib/data/               Interface repository, adapter preview, mapper DTO API
 │  ├─ lib/env/                Validasi environment client/server
+│  ├─ lib/download/            Konstanta URL permanent APK dan status rilis Android
 │  ├─ lib/preview/            Tipe, data, dan repository preview terpisah
 │  └─ theme/                  Theme MUI terpusat dan registry
 └─ next.config.ts             Header keamanan dasar
@@ -173,3 +177,18 @@ Lihat `../docs/web/PHASE_3_4_API_INTEGRATION_PLAN.md` dan
 konektivitas staging, fondasi API client, dan rencana aktivasi setelah Gate 0.
 Lihat `../docs/web/PHASE_3_5_DEPLOYMENT_REPORT.md` untuk kesiapan deployment publik
 Render Web Service dan langkah manual yang tersisa.
+Lihat `../docs/web/PHASE_4_3_ANDROID_APK_DOWNLOAD_REPORT.md` untuk audit release readiness
+Android, implementasi halaman `/download`, status menunggu release pertama, dan langkah
+manual publikasi APK.
+
+## Download APK Android
+
+Homepage menyediakan tombol utama `Download APK Terbaru` dan halaman `/download` yang
+mengarah ke URL permanen:
+
+`https://github.com/menitinviralsi-sys/formyjob/releases/latest/download/FormyJob.apk`
+
+Halaman dan tombol tidak memerlukan login, BFF, database, atau backend API. Release signing
+Android dan GitHub Release pertama belum tersedia, sehingga status publik ditandai
+`Menunggu release pertama` dan tautan belum dapat mengunduh APK sampai release diterbitkan
+serta diverifikasi.

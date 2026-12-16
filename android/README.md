@@ -129,3 +129,22 @@ package. Build artifacts must be produced locally and must not be committed.
 - Compile/target SDK: 37
 - Phase 02E.1 JVM tests: 33 passed, 0 failed, 0 skipped
 - Connected-device suite: not rerun in Phase 02E.1
+
+## Release signing readiness
+
+Release signing is **not yet available**. The `release` build type has no
+`signingConfig`/`signingConfigs`, and the existing GitHub Actions workflow only builds and
+uploads a debug APK artifact. Debug signing must not be used for public releases, and no
+signing key or release workflow has been created without owner approval.
+
+Before a public release can be published, the owner must provision the release keystore and
+the proposed secret names (values only in the secret store, never in source):
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`, plus the HTTPS production build variable
+`TUNTAS_PRODUCTION_API_BASE_URL`.
+
+The public website links to the permanent GitHub Releases asset URL
+`https://github.com/menitinviralsi-sys/formyjob/releases/latest/download/FormyJob.apk`
+with asset name `FormyJob.apk`. No GitHub Release exists yet, so public download status is
+marked as waiting for the first signed release. Full audit, website status, and manual
+steps are in `../docs/web/PHASE_4_3_ANDROID_APK_DOWNLOAD_REPORT.md`.

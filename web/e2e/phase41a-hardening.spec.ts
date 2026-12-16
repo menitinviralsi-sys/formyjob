@@ -38,6 +38,7 @@ function iconHrefs(html: string): string[] {
 
 const pages = [
   { path: "/", canonicalPath: "/" },
+  { path: "/download", canonicalPath: "/download" },
   { path: "/login", canonicalPath: "/login" },
   { path: "/register", canonicalPath: "/register" },
   { path: "/workspaces", canonicalPath: "/workspaces" },
@@ -99,7 +100,7 @@ test.describe("Phase 4.1A production hardening", () => {
   test("keeps security headers and emits no wildcard CORS header from app runtime", async ({
     request,
   }) => {
-    for (const path of ["/", "/login", "/workspaces"]) {
+    for (const path of ["/", "/download", "/login", "/workspaces"]) {
       const response = await request.get(path, {
         headers: { Origin: "https://example.com" },
       });

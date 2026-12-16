@@ -1,4 +1,3 @@
-import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
 import WorkOutlineRoundedIcon from "@mui/icons-material/WorkOutlineRounded";
@@ -14,6 +13,7 @@ import Typography from "@mui/material/Typography";
 import type { Metadata } from "next";
 
 import { FormyJobLogo } from "@/components/brand/FormyJobLogo";
+import { DownloadApkButton } from "@/components/download/DownloadApkButton";
 import { LinkButton } from "@/components/ui/LinkButton";
 
 export const metadata: Metadata = {
@@ -111,18 +111,16 @@ export default function HomePage() {
               <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={1.5}
-                sx={{ mt: 4 }}
+                useFlexGap
+                sx={{
+                  mt: 4,
+                  flexWrap: "wrap",
+                  alignItems: { xs: "stretch", sm: "center" },
+                }}
               >
+                <DownloadApkButton variant="contained" size="large" />
                 <LinkButton
-                  href="/login"
-                  variant="contained"
-                  size="large"
-                  endIcon={<ArrowForwardRoundedIcon />}
-                >
-                  Masuk
-                </LinkButton>
-                <LinkButton
-                  href="/register"
+                  href="/download"
                   variant="outlined"
                   size="large"
                   sx={{
@@ -132,6 +130,45 @@ export default function HomePage() {
                       borderColor: "#FFFFFF",
                       backgroundColor: "rgba(255,255,255,0.06)",
                     },
+                  }}
+                >
+                  Informasi unduhan
+                </LinkButton>
+              </Stack>
+              <Typography
+                variant="body2"
+                sx={{
+                  mt: 2,
+                  maxWidth: 640,
+                  color: "rgba(255,255,255,0.74)",
+                }}
+              >
+                Status rilis Android: menunggu release pertama. Tombol download
+                mengarah ke URL permanen GitHub Releases untuk aset FormyJob.apk.
+              </Typography>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1}
+                sx={{ mt: 2.5 }}
+              >
+                <LinkButton
+                  href="/login"
+                  variant="text"
+                  size="large"
+                  sx={{
+                    color: "#FFFFFF",
+                    "&:hover": { backgroundColor: "rgba(255,255,255,0.08)" },
+                  }}
+                >
+                  Masuk
+                </LinkButton>
+                <LinkButton
+                  href="/register"
+                  variant="text"
+                  size="large"
+                  sx={{
+                    color: "#FFFFFF",
+                    "&:hover": { backgroundColor: "rgba(255,255,255,0.08)" },
                   }}
                 >
                   Daftar
