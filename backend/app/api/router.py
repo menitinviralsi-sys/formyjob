@@ -11,6 +11,7 @@ from app.api.account_registration import (
     invitations_router,
     router as account_registration_router,
 )
+from app.api.app_releases import router as app_releases_router
 
 
 api_router = APIRouter(prefix="/api/v1")
@@ -23,3 +24,4 @@ api_router.include_router(follow_ups_router)
 api_router.include_router(sync_conflicts_router)
 api_router.include_router(account_registration_router)
 api_router.include_router(invitations_router)
+api_router.include_router(app_releases_router)

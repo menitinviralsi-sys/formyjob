@@ -1,5 +1,6 @@
 import ipaddress
 import logging
+import re
 import stat
 from functools import lru_cache
 from pathlib import Path
@@ -11,6 +12,49 @@ from sqlalchemy.engine import make_url
 
 
 logger = logging.getLogger(__name__)
+
+_HTTPS_ORIGIN_PATTERN = re.compile(
+    r"^https://"
+    r"(?P<host>[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)"
+    r"(?::(?P<port>[0-9]{1,5}))?"
+    r"/?$",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def normalize_https_origin(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("HTTPS origin must be a string")
+    candidate = value.strip()
+    if not candidate:
+        raise ValueError("HTTPS origin must not be empty")
+    if "?" in candidate or "#" in candidate:
+        raise ValueError("HTTPS origin must not contain query or fragment")
+    match = _HTTPS_ORIGIN_PATTERN.fullmatch(candidate)
+    if match is None:
+        raise ValueError("HTTPS origin is invalid")
+    host = match.group("host").lower()
+    if len(host) > 253:
+        raise ValueError("HTTPS origin host is invalid")
+    final_label = host.rsplit(".", 1)[-1]
+    if not re.search(r"[a-z]", final_label):
+        raise ValueError("HTTPS origin host is invalid")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("HTTPS origin host is invalid")
+    port_text = match.group("port")
+    if port_text is None:
+        return f"https://{host}"
+    port = int(port_text)
+    if port < 1 or port > 65535:
+        raise ValueError("HTTPS origin port is invalid")
+    if port == 443:
+        return f"https://{host}"
+    return f"https://{host}:{port}"
 
 
 def _log_ca_certificate_diagnostics(ca_certificate: str | None) -> None:
@@ -97,6 +141,7 @@ class Settings(BaseSettings):
     smtp_from_email: str | None = None
     smtp_use_tls: bool = True
     frontend_url: str | None = None
+    android_release_storage_base_url: str | None = None
 
     @model_validator(mode="after")
     def validate_staging_secrets(self) -> "Settings":
@@ -190,6 +235,20 @@ class Settings(BaseSettings):
         if value.startswith("postgresql://"):
             return value.replace("postgresql://", "postgresql+psycopg://", 1)
         return value
+
+    @field_validator("android_release_storage_base_url")
+    @classmethod
+    def validate_android_release_storage_base_url(
+        cls, value: str | None
+    ) -> str | None:
+        if value is None or not value.strip():
+            return None
+        try:
+            return normalize_https_origin(value)
+        except ValueError as exc:
+            raise ValueError(
+                "ANDROID_RELEASE_STORAGE_BASE_URL must be a valid HTTPS origin"
+            ) from exc
 
     @property
     def safe_database_url(self) -> str:
