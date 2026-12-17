@@ -2,14 +2,24 @@ package id.mfahmifauzy.formyjob.core.common;
 
 import android.content.Context;
 
+import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import id.mfahmifauzy.formyjob.core.network.NetworkStateLiveData;
 import id.mfahmifauzy.formyjob.core.network.TuntasApiClient;
+import id.mfahmifauzy.formyjob.core.update.AndroidApkPackageReader;
+import id.mfahmifauzy.formyjob.core.update.AndroidInstalledAppVersionProvider;
+import id.mfahmifauzy.formyjob.core.update.ApkUpdateDownloader;
+import id.mfahmifauzy.formyjob.core.update.DownloadUpdateUseCase;
+import id.mfahmifauzy.formyjob.core.update.InstalledAppVersionProvider;
+import id.mfahmifauzy.formyjob.core.update.InstallerProtectionRegistry;
+import id.mfahmifauzy.formyjob.core.update.UpdateConstants;
+import id.mfahmifauzy.formyjob.core.update.UpdateStorageManager;
 import id.mfahmifauzy.formyjob.core.security.TokenVault;
 import id.mfahmifauzy.formyjob.data.local.TuntasDatabase;
 import id.mfahmifauzy.formyjob.data.local.entity.CachedUserEntity;
+import id.mfahmifauzy.formyjob.data.repository.AppUpdateRepository;
 import id.mfahmifauzy.formyjob.data.repository.SessionRepository;
 import id.mfahmifauzy.formyjob.data.repository.WorkspaceRepository;
 import id.mfahmifauzy.formyjob.data.repository.MatterRepository;
@@ -21,6 +31,8 @@ import id.mfahmifauzy.formyjob.data.repository.SyncConflictRepository;
 import id.mfahmifauzy.formyjob.data.remote.api.TuntasApi;
 import id.mfahmifauzy.formyjob.data.sync.SyncScheduler;
 import id.mfahmifauzy.formyjob.data.sync.SyncWorkerDependencies;
+import id.mfahmifauzy.formyjob.domain.usecase.CheckAppUpdateUseCase;
+import id.mfahmifauzy.formyjob.feature.update.AppUpdateCoordinator;
 
 public class AppContainer implements SyncWorkerDependencies {
     private final TokenVault tokenVault;
@@ -39,6 +51,8 @@ public class AppContainer implements SyncWorkerDependencies {
     private final TuntasApi syncApi;
     private final SyncScheduler syncScheduler;
     private final AppError configurationError;
+    private final AppUpdateCoordinator appUpdateCoordinator;
+    private final InstallerProtectionRegistry installerProtectionRegistry;
 
     public AppContainer(Context context) {
         tokenVault = new TokenVault(context);
@@ -48,6 +62,11 @@ public class AppContainer implements SyncWorkerDependencies {
         networkState = new NetworkStateLiveData(context);
         syncScheduler = new SyncScheduler(context);
         syncRepository = new SyncRepository(database, syncScheduler);
+        File updatesDirectory = new File(
+                context.getFilesDir(),
+                UpdateConstants.UPDATE_FILES_DIRECTORY
+        );
+        installerProtectionRegistry = new InstallerProtectionRegistry(updatesDirectory);
 
         TuntasApiClient apiClient = null;
         AppError error = null;
@@ -58,6 +77,7 @@ public class AppContainer implements SyncWorkerDependencies {
         }
         configurationError = error;
         if (apiClient == null) {
+            appUpdateCoordinator = new AppUpdateCoordinator(null, null, executor);
             syncApi = null;
             sessionRepository = null;
             workspaceRepository = null;
@@ -68,6 +88,27 @@ public class AppContainer implements SyncWorkerDependencies {
             syncConflictRepository = null;
         } else {
             syncApi = apiClient.getApi();
+            CheckAppUpdateUseCase checkUpdateUseCase = new CheckAppUpdateUseCase(
+                    new AppUpdateRepository(apiClient.getRefreshApi())
+            );
+            InstalledAppVersionProvider installedAppVersionProvider =
+                    new AndroidInstalledAppVersionProvider(context);
+            UpdateStorageManager storageManager = new UpdateStorageManager(
+                    installerProtectionRegistry
+            );
+            DownloadUpdateUseCase downloadUpdateUseCase = new DownloadUpdateUseCase(
+                    new ApkUpdateDownloader(apiClient.getPublicHttpClient()),
+                    new AndroidApkPackageReader(context),
+                    updatesDirectory,
+                    android.os.Build.VERSION.SDK_INT,
+                    storageManager,
+                    installedAppVersionProvider
+            );
+            appUpdateCoordinator = new AppUpdateCoordinator(
+                    checkUpdateUseCase,
+                    downloadUpdateUseCase,
+                    executor
+            );
             sessionRepository = new SessionRepository(
                     apiClient.getApi(),
                     database,
@@ -172,6 +213,14 @@ public class AppContainer implements SyncWorkerDependencies {
 
     public AppError getConfigurationError() {
         return configurationError;
+    }
+
+    public AppUpdateCoordinator getAppUpdateCoordinator() {
+        return appUpdateCoordinator;
+    }
+
+    public InstallerProtectionRegistry getInstallerProtectionRegistry() {
+        return installerProtectionRegistry;
     }
 
     @Override

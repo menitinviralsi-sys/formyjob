@@ -2,6 +2,7 @@ package id.mfahmifauzy.formyjob.data.remote.api;
 
 import java.util.List;
 
+import id.mfahmifauzy.formyjob.data.remote.dto.AndroidReleaseDto;
 import id.mfahmifauzy.formyjob.data.remote.dto.LoginRequest;
 import id.mfahmifauzy.formyjob.data.remote.dto.LogoutRequest;
 import id.mfahmifauzy.formyjob.data.remote.dto.RefreshRequest;
@@ -46,6 +47,9 @@ import retrofit2.http.Path;
 import retrofit2.http.Query;
 
 public interface TuntasApi {
+    @GET("app-releases/android/latest")
+    Call<AndroidReleaseDto> latestAndroidRelease();
+
     @POST("workspaces")
     Call<WorkspaceDetailDto> createOrganization(
             @Body WorkspaceCreateRequest request

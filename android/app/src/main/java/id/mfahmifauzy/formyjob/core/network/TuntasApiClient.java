@@ -18,6 +18,7 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public class TuntasApiClient {
     private final TuntasApi api;
     private final TuntasApi refreshApi;
+    private final OkHttpClient publicHttpClient;
 
     public TuntasApiClient(Context context, TokenVault tokenVault) throws AppError {
         String baseUrl = BuildConfig.API_BASE_URL;
@@ -44,9 +45,10 @@ public class TuntasApiClient {
             logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
             refreshBuilder.addInterceptor(logging);
         }
+        publicHttpClient = refreshBuilder.build();
         Retrofit refreshRetrofit = new Retrofit.Builder()
                 .baseUrl(baseUrl)
-                .client(refreshBuilder.build())
+                .client(publicHttpClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build();
         refreshApi = refreshRetrofit.create(TuntasApi.class);
@@ -76,5 +78,9 @@ public class TuntasApiClient {
 
     public TuntasApi getRefreshApi() {
         return refreshApi;
+    }
+
+    public OkHttpClient getPublicHttpClient() {
+        return publicHttpClient;
     }
 }

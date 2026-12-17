@@ -21,9 +21,11 @@ import id.mfahmifauzy.formyjob.core.common.AppContainer;
 import id.mfahmifauzy.formyjob.core.common.Resource;
 import id.mfahmifauzy.formyjob.core.common.LoginInputValidator;
 import id.mfahmifauzy.formyjob.core.ui.SystemBarInsets;
+import id.mfahmifauzy.formyjob.feature.update.AppUpdateUiController;
 
 public class LoginActivity extends AppCompatActivity {
     private AuthViewModel viewModel;
+    private AppUpdateUiController updateUiController;
     private TextInputLayout emailLayout;
     private TextInputLayout passwordLayout;
     private TextInputEditText emailInput;
@@ -55,6 +57,12 @@ public class LoginActivity extends AppCompatActivity {
         TuntasApplication application = (TuntasApplication) getApplication();
         AppContainer container = application.getAppContainer();
         viewModel = new AuthViewModel(container);
+        updateUiController = new AppUpdateUiController(
+                this,
+                container.getAppUpdateCoordinator(),
+                container.getInstallerProtectionRegistry()
+        );
+        updateUiController.bind();
 
         loginButton.setOnClickListener(view -> submit());
         registerButton.setOnClickListener(view ->
@@ -117,5 +125,29 @@ public class LoginActivity extends AppCompatActivity {
         passwordInput.setEnabled(!loading);
         rememberSession.setEnabled(!loading);
         progress.setVisibility(loading ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (updateUiController != null) {
+            updateUiController.onResume();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (updateUiController != null) {
+            updateUiController.onPause();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (updateUiController != null) {
+            updateUiController.onDestroy();
+        }
+        super.onDestroy();
     }
 }

@@ -87,5 +87,29 @@
     <string name="follow_up_date_timezone_required">Tanggal Tindak Lanjut harus menyertakan zona waktu.</string>
     <string name="follow_up_delete_failed">Tindak Lanjut gagal dihapus.</string>
     <string name="follow_up_restore_failed">Tindak Lanjut gagal dipulihkan.</string>
+    <string name="update_dialog_title">Pembaruan Tersedia</string>
+    <string name="update_version_format">Versi terbaru: %1$s</string>
+    <string name="update_notes_label">Catatan Rilis</string>
+    <string name="update_notes_empty">Catatan rilis tidak tersedia.</string>
+    <string name="update_button_now">Perbarui</string>
+    <string name="update_button_later">Nanti</string>
+    <string name="update_download_title">Mengunduh Pembaruan</string>
+    <string name="update_preparing_message">Menyiapkan pembaruan...</string>
+    <string name="update_download_progress_format">Mengunduh pembaruan... %1$d%%</string>
+    <string name="update_verifying_title">Memeriksa Pembaruan</string>
+    <string name="update_verifying_message">Memverifikasi ukuran dan keamanan file pembaruan...</string>
+    <string name="update_permission_title">Izin Pemasangan Diperlukan</string>
+    <string name="update_permission_message">Izinkan FormyJob memasang aplikasi dari sumber ini melalui pengaturan perangkat, lalu kembali untuk melanjutkan pembaruan.</string>
+    <string name="update_permission_open">Buka Pengaturan</string>
+    <string name="update_error_title">Pembaruan Gagal</string>
+    <string name="update_error_generic">Pembaruan gagal diproses. Silakan coba lagi.</string>
+    <string name="update_error_installer">Tidak dapat membuka pemasang Android.</string>
+    <string name="update_error_installer_protection">Data perlindungan berkas pembaruan gagal disimpan. Pemasang Android tidak dibuka.</string>
+    <string name="update_retry_title">Instalasi Belum Selesai</string>
+    <string name="update_retry_message">Pembaruan belum terpasang. Anda dapat mencoba lagi menggunakan berkas pembaruan yang sudah diverifikasi dan masih dilindungi.</string>
+    <string name="update_retry_launch">Coba Instal Lagi</string>
+    <string name="update_error_permission_settings">Tidak dapat membuka pengaturan izin pemasangan.</string>
+    <string name="update_error_retry">Coba Lagi</string>
+    <string name="update_error_close">Tutup</string>
 
 </resources>

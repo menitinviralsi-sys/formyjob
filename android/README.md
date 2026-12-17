@@ -104,6 +104,51 @@ icon, and density-specific legacy icons. Its app label remains `FormyJob`.
 Theme typography uses the bundled Plus Jakarta Sans variable font under the
 SIL Open Font License.
 
+## In-App Update Tahap 3D — persistent installer protection
+
+- Android update downloads live under `<filesDir>/updates`. Before
+  `startActivity()` opens the Android Package Installer, the verified APK is
+  persisted in the app-private registry
+  `<filesDir>/update-installer-protection/installer-protection.json`
+  (`schema_version = 1`). Each `PENDING_INSTALLER` entry records `file_name`,
+  `package_name`, `version_code`, `launched_at_millis`, and `status`.
+- Registry writes are atomic: a same-directory temporary file is flushed and
+  `sync()`ed, then renamed over the registry. A Windows-host rename fallback is
+  used only for local JVM tests; Android relies on POSIX atomic rename. If
+  persistence fails, the installer is not launched and the UI shows a safe
+  error.
+- Registry reads validate schema version, managed file name pattern
+  `formyjob-update-<digits>-<id>.apk`, canonical containment directly under
+  the updates directory, app package ID, positive version code, timestamp, and
+  status. Corrupt, incomplete, or unreadable registry data is preserved
+  untouched and fails closed: cleanup, `.part` cleanup, new downloads, and
+  installer launch are blocked with an Indonesian error message.
+- Startup cleanup reconciles the registry first with the actually installed
+  package version code. Entries are released only when the installed version
+  is greater than or equal to the recorded version code; lower or unknown
+  versions retain protection. Released entries then become eligible for normal
+  retention; unresolved pending APKs are never deleted by age, retention
+  limits, or count.
+- All registry reads/writes, download/cleanup, `.part` cleanup, and startup
+  reconciliation share the registry lock. That prevents startup or concurrent
+  cleanup from deleting an active `.part` file or a protected pending APK.
+- Pending installer APKs are capped at 3 and do not consume the normal
+  `24h`/2-file unprotected retention budget. Excess pending records block new
+  downloads and new installer launch targets with a clear message instead of
+  deleting protected files. Re-launching the same already-protected APK is
+  allowed without consuming another slot.
+- Trade-off: a pending entry whose APK was removed externally is not released
+  without installed-version evidence, so stale entries can hold pending
+  capacity until an update with a version code at least as high is installed.
+  After full process death, the UI re-runs the update check/download flow
+  rather than hydrating the prior APK for one-tap retry, while the registry
+  continues to protect the existing pending file.
+- Verification status: JVM unit tests **120 passed, 0 failed, 0 skipped**
+  (24 suites) and `assembleDebug` succeeded. Physical-device Package Installer,
+  FileProvider grant, unknown-app permission roundtrip, process death while the
+  installer is in use, and real filesystem crash atomicity have not been tested
+  on a device/emulator.
+
 ## Build results
 
 The Phase 02E.1 repository check executed
